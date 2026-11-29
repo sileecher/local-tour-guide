@@ -1,0 +1,168 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+from backend import gemini, geoapify, google_places, open_meteo
+from backend._http import APIError
+
+FAKE_ENV = {
+    "GOOGLE_PLACES_API_KEY": "test-places-key",
+    "GEOAPIFY_API_KEY": "test-geoapify-key",
+    "GEMINI_API_KEY": "test-gemini-key",
+    "GEMINI_MODEL": "test-gemini-model",
+}
+SULTANAHMET = {"latitude": 41.0055, "longitude": 28.9768}
+
+
+class IntegrationTests(unittest.TestCase):
+    def setUp(self):
+        environment = patch.dict(os.environ, FAKE_ENV, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+        transport = patch("backend._http.HTTPSConnection", autospec=True)
+        self.connect = transport.start()
+        self.addCleanup(transport.stop)
+        self.connection = self.connect.return_value
+        self.response = self.connection.getresponse.return_value.__enter__.return_value
+
+    def respond(self, data, status=200):
+        self.response.status = status
+        self.response.read.return_value = json.dumps(data).encode("utf-8")
+
+    def test_search_places_returns_only_turkish_results(self):
+        place = {
+            "id": "place-123",
+            "displayName": {"text": "Sultanahmet Camii"},
+            "formattedAddress": "Sultanahmet, Fatih/İstanbul",
+            "location": SULTANAHMET,
+            "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+        }
+        foreign_place = {
+            **place, "addressComponents": [{"types": ["country"], "shortText": "GR"}],
+        }
+        self.respond({"places": [place, foreign_place]})
+
+        self.assertEqual(google_places.search_places("İstanbul camileri"), [{
+            "place_id": "place-123", "name": "Sultanahmet Camii",
+            "address": "Sultanahmet, Fatih/İstanbul", "location": SULTANAHMET,
+        }])
+        self.connect.assert_called_once_with("places.googleapis.com", timeout=10)
+        args, kwargs = self.connection.request.call_args
+        self.assertEqual(args, ("POST", "/v1/places:searchText"))
+        self.assertEqual(json.loads(kwargs["body"]), {
+            "textQuery": "İstanbul camileri, Türkiye", "regionCode": "TR", "languageCode": "tr",
+        })
+        self.assertEqual(kwargs["headers"]["X-Goog-FieldMask"],
+                         "places.id,places.displayName.text,places.formattedAddress,"
+                         "places.location,places.addressComponents")
+
+    def test_search_places_without_results_returns_empty_list(self):
+        self.respond({})
+        self.assertEqual(google_places.search_places("Eşleşmeyen mekân"), [])
+
+    def test_place_details_preserve_opening_hours_and_reviews(self):
+        hours = {"weekdayDescriptions": ["Pazartesi: 09:00–17:00"]}
+        reviews = [{"rating": 5, "text": {"text": "Çok güzel", "languageCode": "tr"}}]
+        self.respond({
+            "rating": 4.7, "userRatingCount": 42, "regularOpeningHours": hours, "reviews": reviews,
+        })
+
+        self.assertEqual(google_places.get_place_details("place-123"), {
+            "rating": 4.7, "user_rating_count": 42, "opening_hours": hours, "reviews": reviews,
+        })
+        args, kwargs = self.connection.request.call_args
+        self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=tr&regionCode=TR"))
+        self.assertEqual(kwargs["headers"]["X-Goog-FieldMask"],
+                         "rating,userRatingCount,regularOpeningHours,reviews")
+
+    def test_place_without_rating_preserves_missing_values(self):
+        self.respond({})
+        self.assertEqual(google_places.get_place_details("place-123"), {
+            "rating": None, "user_rating_count": None, "opening_hours": None, "reviews": [],
+        })
+
+    def test_geocoding_returns_coordinates(self):
+        self.respond({"results": [{"lat": 41.0055, "lon": 28.9768}]})
+        self.assertEqual(geoapify.geocode_location("Sultanahmet, İstanbul"), SULTANAHMET)
+        method, url = self.connection.request.call_args.args
+        self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/geocode/search"))
+        self.assertEqual(parse_qs(urlsplit(url).query), {
+            "text": ["Sultanahmet, İstanbul"], "lang": ["tr"], "limit": ["1"],
+            "format": ["json"], "apiKey": ["test-geoapify-key"],
+        })
+
+    def test_walking_route_converts_seconds_to_minutes(self):
+        self.respond({"features": [{"properties": {"distance": 620, "time": 450}}]})
+        destination = {"latitude": 41.0092, "longitude": 28.9749}
+        self.assertEqual(geoapify.get_walking_route(SULTANAHMET, destination), {
+            "distance_meters": 620, "duration_minutes": 7.5,
+        })
+        method, url = self.connection.request.call_args.args
+        self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/routing"))
+        self.assertEqual(parse_qs(urlsplit(url).query), {
+            "waypoints": ["41.0055,28.9768|41.0092,28.9749"],
+            "mode": ["walk"], "units": ["metric"], "apiKey": ["test-geoapify-key"],
+        })
+
+    def test_forecast_uses_istanbul_time_without_api_key(self):
+        self.respond({"hourly": {
+            "time": ["2026-11-29T10:00", "2026-11-29T11:00"],
+            "temperature_2m": [12.5, 13],
+            "precipitation_probability": [20, 0],
+        }})
+        with patch.dict(os.environ, {}, clear=True):
+            rows = open_meteo.get_hourly_forecast(**SULTANAHMET)
+        self.assertEqual(rows, [
+            {"time": "2026-11-29T10:00", "temperature_celsius": 12.5, "precipitation_probability": 20},
+            {"time": "2026-11-29T11:00", "temperature_celsius": 13, "precipitation_probability": 0},
+        ])
+        method, url = self.connection.request.call_args.args
+        self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/forecast"))
+        self.assertEqual(parse_qs(urlsplit(url).query), {
+            "latitude": ["41.0055"], "longitude": ["28.9768"], "timezone": ["Europe/Istanbul"],
+            "hourly": ["temperature_2m,precipitation_probability"], "temperature_unit": ["celsius"],
+        })
+
+    def test_gemini_uses_configured_model_and_turkish_instruction(self):
+        self.respond({"candidates": [{"content": {"parts": [
+            {"text": "İç düşünce", "thought": True}, {"text": "Merhaba"}, {"text": " İstanbul!"},
+        ]}}]})
+        self.assertEqual(gemini.generate_text("Şehri selamla."), "Merhaba İstanbul!")
+        self.connect.assert_called_once_with("generativelanguage.googleapis.com", timeout=30)
+        args, kwargs = self.connection.request.call_args
+        self.assertEqual(args, ("POST", "/v1beta/models/test-gemini-model:generateContent"))
+        self.assertEqual(kwargs["headers"]["x-goog-api-key"], "test-gemini-key")
+        self.assertEqual(json.loads(kwargs["body"]), {
+            "systemInstruction": {"parts": [{"text": "Yanıtını Türkçe ver."}]},
+            "contents": [{"role": "user", "parts": [{"text": "Şehri selamla."}]}],
+        })
+
+    def test_config_is_required_only_when_calling_the_provider(self):
+        for function, argument, variable in (
+            (google_places.search_places, "müze", "GOOGLE_PLACES_API_KEY"),
+            (geoapify.geocode_location, "İstanbul", "GEOAPIFY_API_KEY"),
+            (gemini.generate_text, "Merhaba", "GEMINI_API_KEY"),
+            (gemini.generate_text, "Merhaba", "GEMINI_MODEL"),
+        ):
+            with self.subTest(variable=variable), patch.dict(os.environ, {variable: " "}):
+                with self.assertRaisesRegex(APIError, variable):
+                    function(argument)
+        self.connect.assert_not_called()
+
+    def test_provider_error_keeps_status_and_hides_response_body(self):
+        self.respond({"message": "Invalid key test-geoapify-key"}, status=401)
+        with self.assertRaisesRegex(APIError, r"Geoapify .*HTTP 401") as error:
+            geoapify.geocode_location("Sultanahmet, İstanbul")
+        self.assertNotIn("test-geoapify-key", str(error.exception))
+        self.response.read.assert_not_called()
+        self.connection.close.assert_called_once()
+
+    def test_timeout_is_reported_without_upstream_details(self):
+        self.connection.request.side_effect = TimeoutError("test-places-key")
+        with self.assertRaisesRegex(APIError, "Google Places .*zaman aşımına") as error:
+            google_places.search_places("müze")
+        self.assertNotIn("test-places-key", str(error.exception))
+        self.assertTrue(error.exception.__suppress_context__)
+        self.connection.close.assert_called_once()

@@ -1,0 +1,50 @@
+import json
+import os
+from http.client import HTTPException, HTTPSConnection
+from urllib.parse import urlencode
+
+
+class APIError(RuntimeError):
+    """Dış servis isteği başarısız olduğunda yükseltilir."""
+
+
+def require_env(service, name):
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise APIError(f"{service} için {name} ortam değişkeni gerekli.")
+    return value
+
+
+def request_json(
+    service, host, path, *, params=None, headers=None, payload=None, timeout=10
+):
+    if params:
+        path = f"{path}?{urlencode(params)}"
+    request_headers = {"Accept": "application/json", **(headers or {})}
+    method, body = "GET", None
+    if payload is not None:
+        method = "POST"
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        request_headers["Content-Type"] = "application/json; charset=utf-8"
+
+    connection = HTTPSConnection(host, timeout=timeout)
+    try:
+        connection.request(method, path, body=body, headers=request_headers)
+        with connection.getresponse() as response:
+            if not 200 <= response.status < 300:
+                raise APIError(f"{service} isteği başarısız (HTTP {response.status}).")
+            raw_body = response.read()
+    except TimeoutError:
+        raise APIError(f"{service} isteği zaman aşımına uğradı.") from None
+    except (OSError, HTTPException, ValueError):
+        raise APIError(f"{service} ile iletişim kurulamadı.") from None
+    finally:
+        connection.close()
+
+    try:
+        data = json.loads(raw_body)
+    except (UnicodeError, json.JSONDecodeError):
+        raise APIError(f"{service} geçerli bir JSON yanıtı döndürmedi.") from None
+    if not isinstance(data, dict):
+        raise APIError(f"{service} beklenmeyen bir JSON yanıtı döndürdü.")
+    return data
