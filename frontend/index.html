@@ -22,7 +22,6 @@
           </svg>
           <span>Local Tour Guide</span>
         </div>
-        <span class="badge sample-badge" title="Results come from built-in sample data for Ankara">Sample data: Ankara</span>
       </div>
       <h1 class="hero-title">Find the right place, right now.</h1>
       <p class="hero-sub">Tell us where you are, what you feel like doing and when. We will show what is closest, how long the walk is and what the weather will be like.</p>
@@ -48,11 +47,10 @@
             </div>
             <div class="or-divider"><span>or enter an area</span></div>
             <div class="input-group">
-              <input id="area-input" class="form-control" type="text" list="area-list"
-                     placeholder="For example Kizilay" autocomplete="off">
+              <input id="area-input" class="form-control" type="text"
+                     placeholder="Kızılay, Ankara" autocomplete="address-level2">
               <button class="btn btn-outline-dark" type="button" id="area-btn">Set area</button>
             </div>
-            <datalist id="area-list"></datalist>
             <div id="location-status" class="status-line" role="status" aria-live="polite"></div>
           </div>
 
@@ -81,7 +79,8 @@
 
               <div class="col-md-4">
                 <label class="field-label" for="hour-select">At what time?</label>
-                <select id="hour-select" class="form-select"></select>
+                <select id="hour-select" class="form-select" aria-describedby="visit-time"></select>
+                <p id="visit-time" class="form-text mb-0"></p>
               </div>
 
               <div class="col-md-8">
@@ -112,6 +111,7 @@
             <span id="result-count" class="count-pill">0</span>
           </div>
           <div id="results" class="results-list" aria-live="polite"></div>
+          <p class="source-label" translate="no">Google Maps</p>
         </div>
       </div>
 
@@ -123,10 +123,14 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container-xl">Local Tour Guide. Places, routes and weather shown here are sample data until the backend is connected.</div>
+    <div class="container-xl">
+      Geocoding and walking routes powered by <a href="https://www.geoapify.com/">Geoapify</a> and
+      <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.
+      Forecast data by <a href="https://open-meteo.com/">Open-Meteo</a>.
+    </div>
   </footer>
 
-  <script src="js/sample-data.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

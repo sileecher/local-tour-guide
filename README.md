@@ -1,22 +1,17 @@
 # local-tour-guide
 
-## Backend API
+## Run locally
 
-The backend serves tour data to the frontend over HTTP.
-
-### Run
+Copy .env.example to .env and set GOOGLE_PLACES_API_KEY and GEOAPIFY_API_KEY. Weather data comes from Open-Meteo and requires no key.
 
 ```bash
-pip install -r requirements.txt
-uvicorn backend.api:app --reload
+python -m pip install -r requirements.txt
+python -m uvicorn backend.api:app --env-file .env --reload
 ```
 
-The API runs at `http://localhost:8000`. Interactive docs are at `http://localhost:8000/docs`.
+Open [the tour guide](http://localhost:8000/) or [the interactive API docs](http://localhost:8000/docs). FastAPI serves both the page and the API. Browser location requires localhost or HTTPS.
 
-Set the keys from `.env.example` as environment variables before starting the server.
-`/api/weather` does not need a key.
-
-### Endpoints
+## Backend API
 
 All endpoints use `GET` and return JSON.
 
@@ -36,13 +31,13 @@ Errors look like this:
 
 Finds the coordinates of a location.
 
-Request:
+Request
 
 ```
-GET /api/location?q=Sultanahmet, İstanbul
+GET /api/location?q=Sultanahmet%2C%20%C4%B0stanbul
 ```
 
-Response:
+Response
 
 ```json
 { "latitude": 41.0055, "longitude": 28.9768 }
@@ -50,23 +45,27 @@ Response:
 
 #### `GET /api/places`
 
-Searches for places that match the text.
+Searches within 6 km of the given coordinates in Türkiye and sorts by straight-line distance. The required parameters are q, lat and lon. Optionally pass category (eat, shop or visit) and at (ISO 8601 date and time in Europe/Istanbul, without an offset). When at is provided, places whose regular hours indicate they are closed are excluded. Places with unknown hours have open_at set to null.
 
-Request:
+Request
 
 ```
-GET /api/places?q=Sultanahmet camileri
+GET /api/places?q=museum&lat=41.0055&lon=28.9768&category=visit&at=2026-12-02T12:00
 ```
 
-Response:
+Response
 
 ```json
 [
   {
     "place_id": "ChIJ...",
-    "name": "Sultanahmet Camii",
-    "address": "Sultanahmet, Fatih/İstanbul",
-    "location": { "latitude": 41.0055, "longitude": 28.9768 }
+    "name": "İstanbul Arkeoloji Müzeleri",
+    "address": "Cankurtaran, Fatih/İstanbul",
+    "location": { "latitude": 41.0117, "longitude": 28.9813 },
+    "distance_meters": 786,
+    "type": "Müze",
+    "rating": 4.6,
+    "open_at": true
   }
 ]
 ```
@@ -75,13 +74,13 @@ Response:
 
 Returns details about a selected place. Use a `place_id` from `/api/places`.
 
-Request:
+Request
 
 ```
 GET /api/places/ChIJ...
 ```
 
-Response:
+Response
 
 ```json
 {
@@ -96,13 +95,13 @@ Response:
 
 Returns a walking route between two places.
 
-Request:
+Request
 
 ```
 GET /api/route?origin_lat=41.0055&origin_lon=28.9768&destination_lat=41.0092&destination_lon=28.9749
 ```
 
-Response:
+Response
 
 ```json
 { "distance_meters": 620, "duration_minutes": 7.5 }
@@ -112,18 +111,24 @@ Response:
 
 Returns the hourly weather forecast in Istanbul time.
 
-Request:
+Request
 
 ```
 GET /api/weather?lat=41.0055&lon=28.9768
 ```
 
-Response:
+Response
 
 ```json
 [
-  { "time": "2026-11-29T10:00", "temperature_celsius": 12.5, "precipitation_probability": 20 },
-  { "time": "2026-11-29T11:00", "temperature_celsius": 13, "precipitation_probability": 0 }
+  {
+    "time": "2026-12-02T12:00",
+    "temperature_celsius": 12.5,
+    "precipitation_probability": 20,
+    "weather_code": 2,
+    "wind_speed_kmh": 8.4,
+    "is_day": 1
+  }
 ]
 ```
 

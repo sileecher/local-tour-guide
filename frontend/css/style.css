@@ -59,14 +59,6 @@ body {
   fill: var(--accent);
 }
 
-.sample-badge {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  font-weight: 500;
-  padding: 0.45rem 0.75rem;
-  border-radius: 999px;
-}
-
 .hero-title {
   font-weight: 800;
   font-size: clamp(2rem, 3.6vw, 3rem);
@@ -299,6 +291,20 @@ body {
   margin-right: -0.35rem;
 }
 
+.source-label,
+.place-source {
+  color: #5e5e5e;
+  font: normal 400 0.875rem Roboto, sans-serif;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.source-label {
+  margin: 0;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--line);
+}
+
 .place-item {
   width: 100%;
   text-align: left;
@@ -341,6 +347,13 @@ body {
   font-weight: 800;
   color: #fff;
   background: var(--cat, var(--teal));
+}
+
+.place-name,
+.place-meta,
+.place-dist,
+.place-rate {
+  display: block;
 }
 
 .place-name {
@@ -474,12 +487,6 @@ body {
   margin-right: 0.35rem;
 }
 
-.detail-text {
-  color: #34464b;
-  line-height: 1.6;
-  margin-bottom: 1.2rem;
-}
-
 .info-list {
   list-style: none;
   padding: 0;
@@ -507,6 +514,21 @@ body {
 .info-list span:last-child {
   font-weight: 600;
   text-align: right;
+}
+
+.opening-hours {
+  margin-top: 0.7rem;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.opening-hours summary {
+  cursor: pointer;
+}
+
+.opening-hours ul {
+  margin: 0.55rem 0 0;
+  padding-left: 1.15rem;
 }
 
 .skeleton {

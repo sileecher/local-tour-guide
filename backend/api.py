@@ -1,22 +1,68 @@
 """Frontend için tur verisi sunan HTTP API."""
 
-from typing import Annotated
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import geoapify, google_places, open_meteo
 from ._http import APIError
 
 app = FastAPI(title="Local Tour Guide API")
 
-# Frontend ayrı bir adresten açılan statik bir sayfa; tarayıcı isteklerine izin ver.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 
 SearchText = Annotated[str, Query(min_length=1, pattern=r"\S")]
 Latitude = Annotated[float, Query(ge=-90, le=90)]
 Longitude = Annotated[float, Query(ge=-180, le=180)]
+Category = Literal["eat", "shop", "visit"]
+CATEGORY_TYPES = {
+    "eat": {
+        "food", "restaurant", "cafe", "coffee_shop", "tea_house", "bakery",
+        "bar", "ice_cream_shop", "dessert_shop", "meal_takeaway",
+    },
+    "shop": {
+        "store", "book_store", "shopping_mall", "market", "supermarket", "grocery_store",
+        "department_store", "clothing_store", "gift_shop", "electronics_store",
+    },
+    "visit": {
+        "tourist_attraction", "park", "garden", "national_park", "museum", "art_museum",
+        "history_museum", "art_gallery", "historical_landmark", "historical_place",
+        "cultural_landmark", "monument", "castle", "mosque", "church", "synagogue",
+        "aquarium", "zoo", "amusement_park", "observation_deck",
+    },
+}
+MINUTES_IN_WEEK = 7 * 24 * 60
+
+
+def _minute_of_week(point: dict) -> int:
+    return (point.get("day", 0) * 24 + point.get("hour", 0)) * 60 + point.get("minute", 0)
+
+
+def _open_at(hours: dict | None, visit: datetime | None) -> bool | None:
+    periods = (hours or {}).get("periods")
+    if visit is None or periods is None:
+        return None
+    # Google Places numbers Sunday as 0.
+    minute = _minute_of_week({
+        "day": (visit.weekday() + 1) % 7,
+        "hour": visit.hour,
+        "minute": visit.minute,
+    })
+    for period in periods:
+        if "close" not in period:
+            return True  # Google omits the closing time for 24-hour places.
+        start = _minute_of_week(period["open"])
+        end = _minute_of_week(period["close"])
+        if end < start:
+            end += MINUTES_IN_WEEK
+        if start <= minute < end or start <= minute + MINUTES_IN_WEEK < end:
+            return True
+    return False
 
 
 @app.exception_handler(APIError)
@@ -35,9 +81,37 @@ def location(q: SearchText) -> dict:
 
 
 @app.get("/api/places")
-def places(q: SearchText) -> list[dict]:
-    """Arama metnine uyan mekânları döndür."""
-    return google_places.search_places(q)
+def places(
+    q: SearchText,
+    lat: Latitude,
+    lon: Longitude,
+    category: Category | None = None,
+    at: datetime | None = None,
+) -> list[dict]:
+    """Eşleşen yakın mekânları mesafeye göre sırala."""
+    if at is not None and at.tzinfo is not None:
+        raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
+
+    matches = google_places.search_places(q.strip(), origin={"latitude": lat, "longitude": lon})
+    results = []
+    for place in matches:
+        if category is not None and CATEGORY_TYPES[category].isdisjoint(place["types"]):
+            continue
+        if place["business_status"] in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY", "FUTURE_OPENING"}:
+            continue
+        is_open = _open_at(place["opening_hours"], at)
+        if is_open is not False:
+            results.append({
+                "place_id": place["place_id"],
+                "name": place["name"],
+                "address": place["address"],
+                "location": place["location"],
+                "distance_meters": place["distance_meters"],
+                "type": place["type"],
+                "rating": place["rating"],
+                "open_at": is_open,
+            })
+    return results
 
 
 @app.get("/api/places/{place_id}")
@@ -67,3 +141,7 @@ def route(
 def weather(lat: Latitude, lon: Longitude) -> list[dict]:
     """Konumun saatlik hava durumu tahminini döndür."""
     return open_meteo.get_hourly_forecast(lat, lon)
+
+
+frontend = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")

@@ -7,6 +7,19 @@ from backend.api import app
 from backend._http import APIError
 
 SULTANAHMET = {"latitude": 41.0055, "longitude": 28.9768}
+ORIGIN = {"lat": SULTANAHMET["latitude"], "lon": SULTANAHMET["longitude"]}
+PLACE = {
+    "place_id": "place-123",
+    "name": "Sultanahmet Camii",
+    "address": "Sultanahmet, Fatih/İstanbul",
+    "location": SULTANAHMET,
+    "distance_meters": 23,
+    "type": "Cami",
+    "types": ["mosque"],
+    "rating": 4.7,
+    "business_status": "OPERATIONAL",
+    "opening_hours": None,
+}
 
 
 class APITests(unittest.TestCase):
@@ -33,15 +46,37 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.json(), {"detail": "Konum bulunamadı."})
 
     def test_places_returns_search_results(self):
-        results = [{
+        search = self.mock("google_places.search_places", return_value=[PLACE])
+        response = self.client.get("/api/places", params={"q": "İstanbul camileri", **ORIGIN})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
             "place_id": "place-123", "name": "Sultanahmet Camii",
             "address": "Sultanahmet, Fatih/İstanbul", "location": SULTANAHMET,
-        }]
-        search = self.mock("google_places.search_places", return_value=results)
-        response = self.client.get("/api/places", params={"q": "İstanbul camileri"})
+            "distance_meters": 23, "type": "Cami", "rating": 4.7, "open_at": None,
+        }])
+        search.assert_called_once_with("İstanbul camileri", origin=SULTANAHMET)
+
+    def test_places_filters_category_and_hours_across_the_week_boundary(self):
+        overnight = {"periods": [{
+            "open": {"day": 6, "hour": 22, "minute": 0},
+            "close": {"day": 0, "hour": 2, "minute": 0},
+        }]}
+        self.mock("google_places.search_places", return_value=[
+            {**PLACE, "place_id": "overnight", "opening_hours": overnight},
+            {**PLACE, "place_id": "unknown-hours"},
+            {**PLACE, "place_id": "wrong-category", "types": ["cafe"]},
+            {**PLACE, "place_id": "permanently-closed", "business_status": "CLOSED_PERMANENTLY"},
+        ])
+        params = {"q": "tourist attractions", **ORIGIN, "category": "visit"}
+        response = self.client.get("/api/places", params={**params, "at": "2026-12-06T01:00"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), results)
-        search.assert_called_once_with("İstanbul camileri")
+        self.assertEqual(
+            [(place["place_id"], place["open_at"]) for place in response.json()],
+            [("overnight", True), ("unknown-hours", None)],
+        )
+
+        response = self.client.get("/api/places", params={**params, "at": "2026-12-06T02:00"})
+        self.assertEqual([place["place_id"] for place in response.json()], ["unknown-hours"])
 
     def test_place_details_uses_place_id_from_path(self):
         details = {
@@ -96,7 +131,11 @@ class APITests(unittest.TestCase):
         for url, params in (
             ("/api/location", {}),
             ("/api/location", {"q": ""}),
-            ("/api/places", {"q": "   "}),
+            ("/api/places", {"q": "   ", **ORIGIN}),
+            ("/api/places", {"q": "müze"}),
+            ("/api/places", {"q": "müze", **ORIGIN, "lat": 91}),
+            ("/api/places", {"q": "müze", **ORIGIN, "category": "invalid"}),
+            ("/api/places", {"q": "müze", **ORIGIN, "at": "2026-12-06T01:00Z"}),
             ("/api/route", {"origin_lat": 41, "origin_lon": 29, "destination_lat": 41}),
             ("/api/weather", {"lat": 91, "lon": 29}),
             ("/api/weather", {"lat": 41, "lon": "doğu"}),
@@ -111,7 +150,7 @@ class APITests(unittest.TestCase):
             "google_places.search_places",
             side_effect=APIError("Google Places isteği başarısız (HTTP 401)."),
         )
-        response = self.client.get("/api/places", params={"q": "müze"})
+        response = self.client.get("/api/places", params={"q": "müze", **ORIGIN})
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.json(), {"detail": "Google Places isteği başarısız (HTTP 401)."})
 
@@ -122,3 +161,9 @@ class APITests(unittest.TestCase):
             headers={"Origin": "http://localhost:5500"},
         )
         self.assertEqual(response.headers["access-control-allow-origin"], "*")
+
+    def test_server_serves_the_frontend_and_its_api_client(self):
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('src="js/api.js"', page.text)
+        self.assertEqual(self.client.get("/js/api.js").status_code, 200)

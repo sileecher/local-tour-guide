@@ -2,7 +2,7 @@ from ._http import APIError, request_json
 
 
 def get_hourly_forecast(latitude: float, longitude: float) -> list[dict]:
-    """İstanbul yerel saatiyle saatlik sıcaklığı ve yağış olasılığını döndür."""
+    """İstanbul yerel saatiyle saatlik hava durumu tahminini döndür."""
     data = request_json(
         "Open-Meteo",
         "api.open-meteo.com",
@@ -10,7 +10,7 @@ def get_hourly_forecast(latitude: float, longitude: float) -> list[dict]:
         params={
             "latitude": latitude,
             "longitude": longitude,
-            "hourly": "temperature_2m,precipitation_probability",
+            "hourly": "temperature_2m,precipitation_probability,weather_code,wind_speed_10m,is_day",
             "temperature_unit": "celsius",
             "timezone": "Europe/Istanbul",
         },
@@ -22,11 +22,17 @@ def get_hourly_forecast(latitude: float, longitude: float) -> list[dict]:
                 "time": time,
                 "temperature_celsius": temperature,
                 "precipitation_probability": probability,
+                "weather_code": code,
+                "wind_speed_kmh": wind_speed,
+                "is_day": is_day,
             }
-            for time, temperature, probability in zip(
+            for time, temperature, probability, code, wind_speed, is_day in zip(
                 hourly["time"],
                 hourly["temperature_2m"],
                 hourly["precipitation_probability"],
+                hourly["weather_code"],
+                hourly["wind_speed_10m"],
+                hourly["is_day"],
                 strict=True,
             )
         ]

@@ -1,3 +1,4 @@
+from math import asin, cos, degrees, radians, sin, sqrt
 from urllib.parse import quote
 
 from ._http import request_json, require_env
@@ -9,20 +10,59 @@ SEARCH_FIELDS = (
     "places.id,places.displayName.text,places.formattedAddress,"
     "places.location,places.addressComponents"
 )
+NEARBY_FIELDS = (
+    ",places.types,places.primaryTypeDisplayName.text,places.rating,"
+    "places.regularOpeningHours.periods,places.businessStatus"
+)
 DETAIL_FIELDS = "rating,userRatingCount,regularOpeningHours,reviews"
+EARTH_RADIUS_METERS = 6_371_000
+SEARCH_RADIUS_METERS = 6_000
 
 
-def search_places(query: str) -> list[dict]:
-    """Türkçe aramanın ilk sayfasındaki Türkiye sonuçlarını döndür."""
+def _search_rectangle(latitude: float, longitude: float) -> dict:
+    angular_radius = SEARCH_RADIUS_METERS / EARTH_RADIUS_METERS
+    latitude_delta = degrees(angular_radius)
+    if abs(latitude) + latitude_delta >= 90:
+        west, east = -180, 180
+    else:
+        longitude_delta = degrees(asin(sin(angular_radius) / cos(radians(latitude))))
+        west = (longitude - longitude_delta + 180) % 360 - 180
+        east = (longitude + longitude_delta + 180) % 360 - 180
+    return {
+        "low": {"latitude": max(-90, latitude - latitude_delta), "longitude": west},
+        "high": {"latitude": min(90, latitude + latitude_delta), "longitude": east},
+    }
+
+
+def _distance_meters(origin: dict[str, float], destination: dict[str, float]) -> float:
+    start_lat, end_lat = radians(origin["latitude"]), radians(destination["latitude"])
+    longitude_delta = radians(destination["longitude"] - origin["longitude"])
+    haversine = sin((end_lat - start_lat) / 2) ** 2
+    haversine += cos(start_lat) * cos(end_lat) * sin(longitude_delta / 2) ** 2
+    return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1, haversine)))
+
+
+def search_places(query: str, *, origin: dict[str, float] | None = None) -> list[dict]:
+    """Türkiye'deki eşleşmeleri, konum verilirse en yakın olanlardan başlayarak döndür."""
+    fields = SEARCH_FIELDS
+    payload = {"textQuery": f"{query}, Türkiye", **LOCALE}
+    if origin is not None:
+        fields += NEARBY_FIELDS
+        payload.update(
+            textQuery=query,
+            locationRestriction={"rectangle": _search_rectangle(**origin)},
+            rankPreference="DISTANCE",
+        )
+
     data = request_json(
         SERVICE,
         HOST,
         "/v1/places:searchText",
         headers={
             "X-Goog-Api-Key": require_env(SERVICE, "GOOGLE_PLACES_API_KEY"),
-            "X-Goog-FieldMask": SEARCH_FIELDS,
+            "X-Goog-FieldMask": fields,
         },
-        payload={"textQuery": f"{query}, Türkiye", **LOCALE},
+        payload=payload,
     )
     results = []
     for place in data.get("places", []):
@@ -31,13 +71,31 @@ def search_places(query: str) -> list[dict]:
             part.get("shortText") == "TR" and "country" in part.get("types", [])
             for part in place.get("addressComponents", [])
         )
-        if in_turkey:
-            results.append({
-                "place_id": place["id"],
-                "name": place["displayName"]["text"],
-                "address": place.get("formattedAddress"),
-                "location": place["location"],
-            })
+        coordinates = place.get("location")
+        if not in_turkey or not coordinates:
+            continue
+        result = {
+            "place_id": place["id"],
+            "name": place["displayName"]["text"],
+            "address": place.get("formattedAddress"),
+            "location": coordinates,
+        }
+        if origin is not None:
+            distance = _distance_meters(origin, coordinates)
+            if distance > SEARCH_RADIUS_METERS:
+                continue
+            result.update(
+                distance_meters=round(distance),
+                type=place.get("primaryTypeDisplayName", {}).get("text"),
+                types=place.get("types", []),
+                rating=place.get("rating"),
+                opening_hours=place.get("regularOpeningHours"),
+                business_status=place.get("businessStatus"),
+            )
+        results.append(result)
+
+    if origin is not None:
+        results.sort(key=lambda place: place["distance_meters"])
     return results
 
 

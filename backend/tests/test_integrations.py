@@ -62,6 +62,30 @@ class IntegrationTests(unittest.TestCase):
         self.respond({})
         self.assertEqual(google_places.search_places("Eşleşmeyen mekân"), [])
 
+    def test_nearby_search_restricts_the_provider_and_sorts_by_distance(self):
+        place = {
+            "displayName": {"text": "Museum"},
+            "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+        }
+        self.respond({"places": [
+            {**place, "id": "farther", "location": {"latitude": 41.0255, "longitude": 28.9768}},
+            {**place, "id": "distant", "location": {"latitude": 39.9208, "longitude": 32.8541}},
+            {**place, "id": "nearest", "location": {"latitude": 41.0065, "longitude": 28.9768}},
+        ]})
+
+        results = google_places.search_places("museum", origin=SULTANAHMET)
+        self.assertEqual(
+            [(place["place_id"], place["distance_meters"]) for place in results],
+            [("nearest", 111), ("farther", 2224)],
+        )
+        body = json.loads(self.connection.request.call_args.kwargs["body"])
+        self.assertEqual(body["textQuery"], "museum")
+        self.assertEqual(body["rankPreference"], "DISTANCE")
+        rectangle = body["locationRestriction"]["rectangle"]
+        for coordinate, value in SULTANAHMET.items():
+            self.assertLess(rectangle["low"][coordinate], value)
+            self.assertGreater(rectangle["high"][coordinate], value)
+
     def test_place_details_preserve_opening_hours_and_reviews(self):
         hours = {"weekdayDescriptions": ["Pazartesi: 09:00–17:00"]}
         reviews = [{"rating": 5, "text": {"text": "Çok güzel", "languageCode": "tr"}}]
@@ -111,18 +135,28 @@ class IntegrationTests(unittest.TestCase):
             "time": ["2026-11-29T10:00", "2026-11-29T11:00"],
             "temperature_2m": [12.5, 13],
             "precipitation_probability": [20, 0],
+            "weather_code": [3, 0],
+            "wind_speed_10m": [6.5, 4.2],
+            "is_day": [1, 1],
         }})
         with patch.dict(os.environ, {}, clear=True):
             rows = open_meteo.get_hourly_forecast(**SULTANAHMET)
         self.assertEqual(rows, [
-            {"time": "2026-11-29T10:00", "temperature_celsius": 12.5, "precipitation_probability": 20},
-            {"time": "2026-11-29T11:00", "temperature_celsius": 13, "precipitation_probability": 0},
+            {
+                "time": "2026-11-29T10:00", "temperature_celsius": 12.5, "precipitation_probability": 20,
+                "weather_code": 3, "wind_speed_kmh": 6.5, "is_day": 1,
+            },
+            {
+                "time": "2026-11-29T11:00", "temperature_celsius": 13, "precipitation_probability": 0,
+                "weather_code": 0, "wind_speed_kmh": 4.2, "is_day": 1,
+            },
         ])
         method, url = self.connection.request.call_args.args
         self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/forecast"))
         self.assertEqual(parse_qs(urlsplit(url).query), {
             "latitude": ["41.0055"], "longitude": ["28.9768"], "timezone": ["Europe/Istanbul"],
-            "hourly": ["temperature_2m,precipitation_probability"], "temperature_unit": ["celsius"],
+            "hourly": ["temperature_2m,precipitation_probability,weather_code,wind_speed_10m,is_day"],
+            "temperature_unit": ["celsius"],
         })
 
     def test_gemini_uses_configured_model_and_turkish_instruction(self):
