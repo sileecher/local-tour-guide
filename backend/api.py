@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -83,13 +83,26 @@ def handle_api_error(request: Request, error: APIError) -> JSONResponse:
 
 
 @app.get("/api/map-config")
-def map_config() -> dict[str, str | None]:
-    """Yalnızca tarayıcıya özel Maps JavaScript API anahtarını döndür."""
+def map_config(request: Request, response: Response) -> dict[str, str | None]:
+    """Maps tarayıcı anahtarını, yerel geliştirme seçeneğini dikkate alarak döndür."""
+    response.headers["Cache-Control"] = "no-store"
     browser_key = os.getenv("GOOGLE_MAPS_BROWSER_KEY", "").strip()
     server_keys = {
         os.getenv(name, "").strip()
-        for name in ("GOOGLE_PLACES_API_KEY", "GEOAPIFY_API_KEY", "GEMINI_API_KEY")
+        for name in ("GEOAPIFY_API_KEY", "GEMINI_API_KEY")
     }
+    # Allow the Places key only for opt-in development from the app's own loopback origin.
+    shared_key_allowed = (
+        os.getenv("GOOGLE_MAPS_ALLOW_LOCAL_SHARED_KEY") == "1"
+        and request.client is not None
+        and request.client.host in {"127.0.0.1", "::1"}
+        and request.url.hostname in {"localhost", "127.0.0.1", "::1"}
+        and request.headers.get("sec-fetch-site") == "same-origin"
+        and request.headers.get("referer", "").startswith(str(request.base_url))
+        and not {"forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"}.intersection(request.headers)
+    )
+    if not shared_key_allowed:
+        server_keys.add(os.getenv("GOOGLE_PLACES_API_KEY", "").strip())
     return {"browser_key": browser_key if browser_key and browser_key not in server_keys else None}
 
 

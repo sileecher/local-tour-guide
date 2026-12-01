@@ -15,6 +15,8 @@ Open [the tour guide](http://localhost:8000/) or [the interactive API docs](http
 
 Enable [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript/get-api-key) in Google Cloud and set `GOOGLE_MAPS_BROWSER_KEY` in .env to a separate browser key. Restrict the key to Maps JavaScript API and the website origins that will serve the app, such as `http://localhost:8000/*` for local development.
 
+For a local demo, you can set `GOOGLE_MAPS_BROWSER_KEY` to the same key as `GOOGLE_PLACES_API_KEY` if it has access to both APIs. Set `GOOGLE_MAPS_ALLOW_LOCAL_SHARED_KEY=1` in .env and open the app at `http://localhost:8000`. This exposes the shared key to the local browser session. Use a dedicated browser key on a public deployment.
+
 **Pick on Google Maps** lets you click a point and confirm it as the starting location. If the embedded map is unavailable, open Google Maps from the picker, [copy the point's coordinates](https://support.google.com/maps/answer/18539), and paste them in the dialog.
 
 ### Gemini visit tips
