@@ -175,6 +175,7 @@ class APITests(unittest.TestCase):
             "GOOGLE_PLACES_API_KEY": "places-server-key",
             "GEOAPIFY_API_KEY": "geoapify-server-key",
             "GEMINI_API_KEY": "gemini-server-key",
+            "GOOGLE_MAPS_ALLOW_LOCAL_SHARED_KEY": "0",
         }
         for configured, expected in (
             ("", None),
@@ -186,6 +187,41 @@ class APITests(unittest.TestCase):
                 os.environ, {**environment, "GOOGLE_MAPS_BROWSER_KEY": configured},
             ):
                 self.assertEqual(self.client.get("/api/map-config").json(), {"browser_key": expected})
+
+    def test_shared_places_key_requires_a_same_origin_local_browser(self):
+        local_origin = "http://localhost:8000"
+        headers = {"sec-fetch-site": "same-origin", "referer": local_origin + "/"}
+        local = TestClient(app, base_url=local_origin, client=("127.0.0.1", 42000))
+        external = TestClient(app, base_url=local_origin, client=("192.0.2.5", 42000))
+        public_host = TestClient(app, base_url="https://guide.example.com", client=("127.0.0.1", 42000))
+        environment = {
+            "GOOGLE_MAPS_BROWSER_KEY": "places-key",
+            "GOOGLE_PLACES_API_KEY": "places-key",
+            "GEOAPIFY_API_KEY": "geoapify-key",
+            "GEMINI_API_KEY": "gemini-key",
+        }
+        with patch.dict(os.environ, {**environment, "GOOGLE_MAPS_ALLOW_LOCAL_SHARED_KEY": "0"}):
+            self.assertIsNone(local.get("/api/map-config", headers=headers).json()["browser_key"])
+
+        with patch.dict(os.environ, {**environment, "GOOGLE_MAPS_ALLOW_LOCAL_SHARED_KEY": "1"}):
+            response = local.get("/api/map-config", headers=headers)
+            self.assertEqual(response.json(), {"browser_key": "places-key"})
+            self.assertEqual(response.headers["cache-control"], "no-store")
+
+            for client, request_headers in (
+                (external, headers),
+                (public_host, {**headers, "referer": "https://guide.example.com/"}),
+                (local, {"referer": local_origin + "/"}),
+                (local, {**headers, "sec-fetch-site": "cross-site"}),
+                (local, {**headers, "referer": "http://localhost:8001/"}),
+                (local, {**headers, "x-forwarded-for": "192.0.2.5"}),
+            ):
+                with self.subTest(client=client.base_url, headers=request_headers):
+                    self.assertIsNone(client.get("/api/map-config", headers=request_headers).json()["browser_key"])
+
+            for server_key in ("gemini-key", "geoapify-key"):
+                with patch.dict(os.environ, {"GOOGLE_MAPS_BROWSER_KEY": server_key}):
+                    self.assertIsNone(local.get("/api/map-config", headers=headers).json()["browser_key"])
 
     def test_visit_tip_sends_the_selected_visit_to_gemini(self):
         generate = self.mock("gemini.generate_text", return_value=" Şemsiye alın. ")
