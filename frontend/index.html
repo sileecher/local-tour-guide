@@ -37,12 +37,15 @@
 
           <div class="col-lg-5">
             <label class="field-label" for="area-input">Where are you?</label>
-            <div class="d-grid mb-2">
+            <div class="location-buttons mb-2">
               <button type="button" id="locate-btn" class="btn btn-accent">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.9 3A9 9 0 0 0 13 3.1V1h-2v2.1A9 9 0 0 0 3.1 11H1v2h2.1A9 9 0 0 0 11 20.9V23h2v-2.1a9 9 0 0 0 7.9-7.9H23v-2h-2.1zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/>
                 </svg>
                 <span id="locate-label">Use my location</span>
+              </button>
+              <button type="button" id="map-btn" class="btn btn-outline-dark" aria-haspopup="dialog">
+                Pick on Google Maps
               </button>
             </div>
             <div class="or-divider"><span>or enter an area</span></div>
@@ -122,6 +125,23 @@
 
   </main>
 
+  <dialog class="location-dialog" id="location-dialog" aria-labelledby="map-title">
+    <h2 id="map-title">Choose a starting point</h2>
+    <p id="map-status" role="status"></p>
+    <div id="map-canvas" class="map-canvas" aria-label="Google Maps location picker" hidden></div>
+    <p><a id="map-link" href="https://www.google.com/maps/" target="_blank" rel="noopener">Open Google Maps in a new tab</a></p>
+    <form id="map-form" method="dialog">
+      <label class="field-label" for="map-coordinates">Latitude, longitude</label>
+      <input class="form-control" id="map-coordinates" placeholder="39.9208, 32.8541" autocomplete="off"
+             maxlength="80" aria-describedby="map-coordinate-error">
+      <p class="map-coordinate-error" id="map-coordinate-error" role="status"></p>
+      <div class="map-actions">
+        <button type="button" id="map-cancel" class="btn btn-outline-dark">Cancel</button>
+        <button type="submit" id="map-apply" class="btn btn-accent" value="use" disabled>Use this location</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="site-footer">
     <div class="container-xl">
       Geocoding and walking routes powered by <a href="https://www.geoapify.com/">Geoapify</a> and
@@ -131,6 +151,7 @@
   </footer>
 
   <script src="js/api.js"></script>
+  <script src="js/map-picker.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
