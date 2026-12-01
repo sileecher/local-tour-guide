@@ -11,9 +11,19 @@ python -m uvicorn backend.api:app --env-file .env --reload
 
 Open [the tour guide](http://localhost:8000/) or [the interactive API docs](http://localhost:8000/docs). FastAPI serves both the page and the API. Browser location requires localhost or HTTPS.
 
+### Google Maps location picker
+
+Enable [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript/get-api-key) in Google Cloud and set `GOOGLE_MAPS_BROWSER_KEY` in .env to a separate browser key. Restrict the key to Maps JavaScript API and the website origins that will serve the app, such as `http://localhost:8000/*` for local development.
+
+**Pick on Google Maps** lets you click a point and confirm it as the starting location. If the embedded map is unavailable, open Google Maps from the picker, [copy the point's coordinates](https://support.google.com/maps/answer/18539), and paste them in the dialog.
+
+### Gemini visit tips
+
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env. Open a place and click **Get a Gemini tip** for a short suggestion in Turkish based on the selected category, visit time, walking duration and forecast.
+
 ## Backend API
 
-All endpoints use `GET` and return JSON.
+The endpoints return JSON. Place, location, route, forecast and map configuration use `GET`. Gemini tips use `POST`.
 
 | Status | Meaning |
 | --- | --- |
@@ -130,6 +140,39 @@ Response
     "is_day": 1
   }
 ]
+```
+
+#### `GET /api/map-config`
+
+Returns the browser key for the embedded map.
+
+```http
+GET /api/map-config
+```
+
+```json
+{ "browser_key": null }
+```
+
+#### `POST /api/visit-tip`
+
+Returns a short tip for the selected visit. Walking duration and weather can be omitted when unavailable. Send `visit_at` in Türkiye time without an offset.
+
+```http
+POST /api/visit-tip
+Content-Type: application/json
+
+{
+  "category": "visit",
+  "visit_at": "2026-12-02T12:00",
+  "walking_minutes": 9.5,
+  "temperature_celsius": 7,
+  "precipitation_probability": 70
+}
+```
+
+```json
+{ "tip": "Yürüyüşe çıkarken şemsiye almayı düşünün." }
 ```
 
 ### Tests

@@ -1,3 +1,5 @@
+import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -167,3 +169,51 @@ class APITests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn('src="js/api.js"', page.text)
         self.assertEqual(self.client.get("/js/api.js").status_code, 200)
+
+    def test_map_config_returns_only_a_dedicated_browser_key(self):
+        environment = {
+            "GOOGLE_PLACES_API_KEY": "places-server-key",
+            "GEOAPIFY_API_KEY": "geoapify-server-key",
+            "GEMINI_API_KEY": "gemini-server-key",
+        }
+        for configured, expected in (
+            ("", None),
+            ("places-server-key", None),
+            ("gemini-server-key", None),
+            ("maps-browser-key", "maps-browser-key"),
+        ):
+            with self.subTest(expected=expected), patch.dict(
+                os.environ, {**environment, "GOOGLE_MAPS_BROWSER_KEY": configured},
+            ):
+                self.assertEqual(self.client.get("/api/map-config").json(), {"browser_key": expected})
+
+    def test_visit_tip_sends_the_selected_visit_to_gemini(self):
+        generate = self.mock("gemini.generate_text", return_value=" Şemsiye alın. ")
+        payload = {
+            "category": "visit",
+            "visit_at": "2026-12-02T12:00:00",
+            "walking_minutes": 9.5,
+            "temperature_celsius": 7,
+            "precipitation_probability": 70,
+        }
+        response = self.client.post("/api/visit-tip", json=payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"tip": "Şemsiye alın."})
+        generate.assert_called_once()
+        prompt, = generate.call_args.args
+        self.assertEqual(json.loads(prompt.split("Ziyaret verileri: ", 1)[1]), payload)
+
+    def test_visit_tip_validates_input_before_calling_gemini(self):
+        generate = self.mock("gemini.generate_text")
+        payload = {"category": "eat", "visit_at": "2026-12-02T12:00"}
+        for invalid in (
+            {"category": "unknown"},
+            {"visit_at": "2026-12-02T12:00Z"},
+            {"walking_minutes": -1},
+            {"precipitation_probability": 101},
+        ):
+            with self.subTest(invalid=invalid):
+                response = self.client.post("/api/visit-tip", json={**payload, **invalid})
+                self.assertEqual(response.status_code, 422)
+        generate.assert_not_called()

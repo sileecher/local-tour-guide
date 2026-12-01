@@ -1,5 +1,7 @@
 """Frontend için tur verisi sunan HTTP API."""
 
+import json
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -8,8 +10,9 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, NaiveDatetime
 
-from . import geoapify, google_places, open_meteo
+from . import gemini, geoapify, google_places, open_meteo
 from ._http import APIError
 
 app = FastAPI(title="Local Tour Guide API")
@@ -37,6 +40,14 @@ CATEGORY_TYPES = {
     },
 }
 MINUTES_IN_WEEK = 7 * 24 * 60
+
+
+class VisitTipRequest(BaseModel):
+    category: Category
+    visit_at: NaiveDatetime
+    walking_minutes: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    temperature_celsius: float | None = Field(default=None, allow_inf_nan=False)
+    precipitation_probability: int | None = Field(default=None, ge=0, le=100)
 
 
 def _minute_of_week(point: dict) -> int:
@@ -69,6 +80,17 @@ def _open_at(hours: dict | None, visit: datetime | None) -> bool | None:
 def handle_api_error(request: Request, error: APIError) -> JSONResponse:
     """Dış servis hatalarını 502 olarak döndür. Mesajlar anahtar içermez."""
     return JSONResponse(status_code=502, content={"detail": str(error)})
+
+
+@app.get("/api/map-config")
+def map_config() -> dict[str, str | None]:
+    """Yalnızca tarayıcıya özel Maps JavaScript API anahtarını döndür."""
+    browser_key = os.getenv("GOOGLE_MAPS_BROWSER_KEY", "").strip()
+    server_keys = {
+        os.getenv(name, "").strip()
+        for name in ("GOOGLE_PLACES_API_KEY", "GEOAPIFY_API_KEY", "GEMINI_API_KEY")
+    }
+    return {"browser_key": browser_key if browser_key and browser_key not in server_keys else None}
 
 
 @app.get("/api/location")
@@ -141,6 +163,20 @@ def route(
 def weather(lat: Latitude, lon: Longitude) -> list[dict]:
     """Konumun saatlik hava durumu tahminini döndür."""
     return open_meteo.get_hourly_forecast(lat, lon)
+
+
+@app.post("/api/visit-tip")
+def visit_tip(visit: VisitTipRequest) -> dict[str, str]:
+    """Seçilen ziyaret için Gemini'den kısa bir hazırlık önerisi al."""
+    context = json.dumps(visit.model_dump(mode="json", exclude_none=True), ensure_ascii=False)
+    prompt = (
+        "Seçilen ziyaret için Türkçe, en fazla iki kısa cümleyle pratik bir hazırlık önerisi yaz. "
+        "Kategori eat ise yeme içme, shop ise alışveriş, visit ise gezidir. Saat Türkiye yerel saatidir. "
+        "Verilen yürüyüş süresini veya hava tahminini yararlıysa kullan. "
+        "Eksik verileri tahmin etme. Mekân adı, çalışma saati, fiyat veya etkinlik uydurma.\n"
+        f"Ziyaret verileri: {context}"
+    )
+    return {"tip": gemini.generate_text(prompt).strip()}
 
 
 frontend = Path(__file__).resolve().parent.parent / "frontend"

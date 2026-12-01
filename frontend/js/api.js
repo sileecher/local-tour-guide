@@ -7,9 +7,15 @@
     visit: "gezilecek yerler"
   };
 
-  async function get(path, parameters, signal) {
+  async function request(path, { parameters, data, signal } = {}) {
     const query = parameters ? "?" + new URLSearchParams(parameters) : "";
-    const response = await fetch("/api" + path + query, { signal, cache: "no-store" });
+    const options = { signal, cache: "no-store" };
+    if (data) {
+      options.method = "POST";
+      options.headers = { "Content-Type": "application/json" };
+      options.body = JSON.stringify(data);
+    }
+    const response = await fetch("/api" + path + query, options);
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       const message = typeof body?.detail === "string" ? body.detail : "The server could not complete the request.";
@@ -20,7 +26,15 @@
     return response.json();
   }
 
+  function get(path, parameters, signal) {
+    return request(path, { parameters, signal });
+  }
+
   window.TourData = {
+    getMapConfig() {
+      return request("/map-config");
+    },
+
     async findArea(query, signal) {
       try {
         return await get("/location", { q: query }, signal);
@@ -56,6 +70,11 @@
     async getWeather(location, at, signal) {
       const forecast = await get("/weather", { lat: location.latitude, lon: location.longitude }, signal);
       return forecast.find(hour => hour.time === at) || null;
+    },
+
+    async getVisitTip(data, signal) {
+      const response = await request("/visit-tip", { data, signal });
+      return response.tip;
     }
   };
 })();

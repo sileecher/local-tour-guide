@@ -198,6 +198,52 @@ body {
 .status-line.ok { color: var(--visit); font-weight: 600; }
 .status-line.warn { color: #b3441a; font-weight: 600; }
 
+.location-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.location-dialog {
+  width: min(690px, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: clamp(1rem, 3vw, 1.65rem);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.location-dialog::backdrop {
+  background: rgba(14, 34, 35, 0.5);
+}
+
+.location-dialog h2 {
+  font-size: 1.35rem;
+  font-weight: 750;
+}
+
+.map-canvas {
+  height: clamp(200px, 45vh, 420px);
+  margin-bottom: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.map-coordinate-error {
+  color: #b3441a;
+  font-size: 0.88rem;
+  margin: 0.35rem 0 0;
+}
+
+.map-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
 .segmented .btn {
   border: 1px solid #d5dcd8;
   color: var(--ink);
@@ -531,6 +577,17 @@ body {
   padding-left: 1.15rem;
 }
 
+.visit-tip {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.visit-tip-output {
+  margin: 0.65rem 0 0;
+  white-space: pre-line;
+}
+
 .skeleton {
   display: inline-block;
   width: 70%;
@@ -590,6 +647,10 @@ body {
 @media (max-width: 991.98px) {
   .detail-panel { position: static; }
   .stat-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 440px) {
+  .location-buttons { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

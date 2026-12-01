@@ -29,6 +29,7 @@
     form: document.getElementById("search-form"),
     locateBtn: document.getElementById("locate-btn"),
     locateLabel: document.getElementById("locate-label"),
+    mapBtn: document.getElementById("map-btn"),
     areaInput: document.getElementById("area-input"),
     areaBtn: document.getElementById("area-btn"),
     status: document.getElementById("location-status"),
@@ -181,6 +182,16 @@
     return locationRequest;
   }
 
+  async function useMapLocation() {
+    var point = await window.TourMap.choose(state.origin);
+    if (!point) { return; }
+    locationRequest?.abort();
+    locationRequest = null;
+    resetLocateButton();
+    els.areaInput.value = "";
+    setOrigin({ ...point, label: "the point selected on Google Maps" });
+  }
+
   function finishLocationRequest(request) {
     if (request.signal.aborted) { return false; }
     locationRequest = null;
@@ -265,7 +276,7 @@
       els.results.innerHTML = emptyBlock(
         "pin",
         "Pick a starting point",
-        "Use your location or enter an area above and we will list the closest places."
+        "Use your location, pick on Google Maps or enter an area to see nearby places."
       );
       return;
     }
@@ -337,6 +348,25 @@
     return state.results.find(function (place) { return place.place_id === state.selectedId; });
   }
 
+  function bindVisitTip(context, signal) {
+    var button = document.getElementById("d-tip-button");
+    var output = document.getElementById("d-tip-output");
+    button.disabled = false;
+    button.addEventListener("click", async function () {
+      button.disabled = true;
+      output.hidden = false;
+      output.textContent = "Asking Gemini…";
+      try {
+        var tip = await Data.getVisitTip(context, signal);
+        if (!signal.aborted) { output.textContent = tip; }
+      } catch {
+        if (!signal.aborted) { output.textContent = "Gemini is unavailable right now. Try again."; }
+      } finally {
+        if (!signal.aborted) { button.disabled = false; }
+      }
+    });
+  }
+
   async function renderDetail() {
     detailRequest?.abort();
     var place = selectedPlace();
@@ -351,6 +381,8 @@
 
     var request = new AbortController();
     detailRequest = request;
+    var visitAt = state.at;
+    var category = state.category;
     els.detail.className = "panel detail-panel cat-" + state.category;
 
     var skeleton = '<span class="skeleton"></span>';
@@ -376,19 +408,29 @@
       "<li><span>Straight-line distance</span><span>" + formatDistance(place.distance_meters) + "</span></li>" +
       "</ul>" +
       '<details class="opening-hours" id="d-hours" hidden><summary>Regular opening hours</summary><ul></ul></details>' +
+      '<section class="visit-tip" aria-label="Gemini visit tip">' +
+      '<button id="d-tip-button" class="btn btn-outline-dark" type="button" disabled>Get a Gemini tip</button>' +
+      '<p class="visit-tip-output" id="d-tip-output" role="status" hidden></p></section>' +
       "</div>";
 
     var signal = request.signal;
     var [placeResult, routeResult, weatherResult] = await Promise.allSettled([
       Data.getPlaceDetails(place.place_id, signal),
       Data.getRoute(state.origin, place.location, signal),
-      Data.getWeather(place.location, state.at, signal)
+      Data.getWeather(place.location, visitAt, signal)
     ]);
     if (signal.aborted) { return; }
 
     var details = placeResult.value;
     var route = routeResult.value;
     var weather = weatherResult.value;
+    bindVisitTip({
+      category: category,
+      visit_at: visitAt,
+      walking_minutes: route?.duration_minutes,
+      temperature_celsius: weather?.temperature_celsius,
+      precipitation_probability: weather?.precipitation_probability
+    }, signal);
     document.getElementById("d-rating").innerHTML = ratingText(details?.rating ?? place.rating);
     document.getElementById("d-rating-sub").textContent = Number.isFinite(details?.user_rating_count)
       ? details.user_rating_count.toLocaleString("en-US") + " reviews"
@@ -431,6 +473,8 @@
 
   els.locateBtn.addEventListener("click", useMyLocation);
 
+  els.mapBtn.addEventListener("click", useMapLocation);
+
   els.areaBtn.addEventListener("click", useTypedArea);
 
   els.areaInput.addEventListener("keydown", function (e) {
@@ -450,7 +494,7 @@
     }
     if (!area && state.origin?.area) { state.origin = null; }
     if (!state.origin && !locationRequest) {
-      setStatus("Choose a starting point with your location or an area name.", "warn");
+      setStatus("Choose a starting point with your location, Google Maps or an area name.", "warn");
     }
     runSearch();
   });
