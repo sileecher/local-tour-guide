@@ -80,6 +80,36 @@ class APITests(unittest.TestCase):
         response = self.client.get("/api/places", params={**params, "at": "2026-12-06T02:00"})
         self.assertEqual([place["place_id"] for place in response.json()], ["unknown-hours"])
 
+    def test_empty_opening_periods_are_treated_as_unknown_not_closed(self):
+        self.mock("google_places.search_places", return_value=[
+            {**PLACE, "place_id": "empty-periods", "opening_hours": {"periods": []}},
+            {**PLACE, "place_id": "plaza-spot", "types": ["plaza"], "opening_hours": None},
+        ])
+        response = self.client.get(
+            "/api/places",
+            params={"q": "meydan", **ORIGIN, "category": "visit", "at": "2026-12-06T12:00"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(p["place_id"], p["open_at"]) for p in response.json()],
+            [("empty-periods", None), ("plaza-spot", None)],
+        )
+
+    def test_reverse_location_returns_label(self):
+        reverse = self.mock("geoapify.reverse_geocode", return_value="Kızılay, Ankara")
+        response = self.client.get("/api/reverse-location", params={**ORIGIN, "lang": "en"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"label": "Kızılay, Ankara"})
+        reverse.assert_called_once_with(SULTANAHMET["latitude"], SULTANAHMET["longitude"], language="en")
+
+    def test_places_and_details_forward_english_language(self):
+        search = self.mock("google_places.search_places", return_value=[])
+        details = self.mock("google_places.get_place_details", return_value={"rating": None, "user_rating_count": None, "opening_hours": None, "reviews": []})
+        self.assertEqual(self.client.get("/api/places", params={"q": "cafe", **ORIGIN, "lang": "en"}).status_code, 200)
+        search.assert_called_once_with("cafe", origin=SULTANAHMET, language="en")
+        self.assertEqual(self.client.get("/api/places/place-123", params={"lang": "en"}).status_code, 200)
+        details.assert_called_once_with("place-123", language="en")
+
     def test_place_details_uses_place_id_from_path(self):
         details = {
             "rating": 4.7, "user_rating_count": 42,
@@ -164,6 +194,17 @@ class APITests(unittest.TestCase):
         )
         self.assertEqual(response.headers["access-control-allow-origin"], "*")
 
+        preflight = self.client.options(
+            "/api/visit-tip",
+            headers={
+                "Origin": "http://localhost:5500",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type",
+            },
+        )
+        self.assertEqual(preflight.status_code, 200)
+        self.assertIn("POST", preflight.headers["access-control-allow-methods"])
+
     def test_server_serves_the_frontend_and_its_api_client(self):
         page = self.client.get("/")
         self.assertEqual(page.status_code, 200)
@@ -239,6 +280,26 @@ class APITests(unittest.TestCase):
         generate.assert_called_once()
         prompt, = generate.call_args.args
         self.assertEqual(json.loads(prompt.split("Ziyaret verileri: ", 1)[1]), payload)
+
+    def test_visit_tip_supports_english_and_place_context(self):
+        generate = self.mock("gemini.generate_text", return_value="Wear comfortable shoes.")
+        payload = {
+            "category": "visit",
+            "visit_at": "2026-12-02T12:00:00",
+            "place_name": "Anıtkabir",
+            "place_type": "Monument",
+            "wind_speed_kmh": 18.2,
+            "weather_description": "Partly cloudy",
+            "lang": "en",
+        }
+        response = self.client.post("/api/visit-tip", json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"tip": "Wear comfortable shoes."})
+        prompt, = generate.call_args.args
+        self.assertEqual(generate.call_args.kwargs, {"language": "en"})
+        sent = json.loads(prompt.split("Visit data: ", 1)[1])
+        self.assertEqual(sent["place_name"], "Anıtkabir")
+        self.assertNotIn("lang", sent)
 
     def test_visit_tip_validates_input_before_calling_gemini(self):
         generate = self.mock("gemini.generate_text")

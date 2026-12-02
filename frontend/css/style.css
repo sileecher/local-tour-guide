@@ -59,6 +59,37 @@ body {
   fill: var(--accent);
 }
 
+.lang-switch {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.lang-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.lang-btn:hover {
+  color: #fff;
+}
+
+.lang-btn.active {
+  background: #fff;
+  color: var(--teal-dark);
+}
+
 .hero-title {
   font-weight: 800;
   font-size: clamp(2rem, 3.6vw, 3rem);
@@ -229,6 +260,8 @@ body {
   margin-bottom: 1rem;
   border: 1px solid var(--line);
   border-radius: 12px;
+  overflow: hidden;
+  z-index: 0;
 }
 
 .map-coordinate-error {
@@ -577,10 +610,66 @@ body {
   padding-left: 1.15rem;
 }
 
+.place-reviews {
+  margin-top: 0.7rem;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.place-reviews summary {
+  cursor: pointer;
+}
+
+.review-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.65rem 0 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.review-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  background: #fbfcfb;
+}
+
+.review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.review-author {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.review-meta {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.review-text {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
 .visit-tip {
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
 .visit-tip-output {

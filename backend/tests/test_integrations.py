@@ -113,8 +113,18 @@ class IntegrationTests(unittest.TestCase):
         method, url = self.connection.request.call_args.args
         self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/geocode/search"))
         self.assertEqual(parse_qs(urlsplit(url).query), {
-            "text": ["Sultanahmet, İstanbul"], "lang": ["tr"], "limit": ["1"],
-            "format": ["json"], "apiKey": ["test-geoapify-key"],
+            "text": ["Sultanahmet, İstanbul"], "lang": ["tr"], "filter": ["countrycode:tr"],
+            "limit": ["1"], "format": ["json"], "apiKey": ["test-geoapify-key"],
+        })
+
+    def test_reverse_geocoding_builds_readable_label(self):
+        self.respond({"results": [{"suburb": "Kızılay", "city": "Ankara"}]})
+        self.assertEqual(geoapify.reverse_geocode(39.9208, 32.8541, language="en"), "Kızılay, Ankara")
+        method, url = self.connection.request.call_args.args
+        self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/geocode/reverse"))
+        self.assertEqual(parse_qs(urlsplit(url).query), {
+            "lat": ["39.9208"], "lon": ["32.8541"], "lang": ["en"],
+            "limit": ["1"], "format": ["json"], "apiKey": ["test-geoapify-key"],
         })
 
     def test_walking_route_converts_seconds_to_minutes(self):
@@ -172,6 +182,17 @@ class IntegrationTests(unittest.TestCase):
             "systemInstruction": {"parts": [{"text": "Yanıtını Türkçe ver."}]},
             "contents": [{"role": "user", "parts": [{"text": "Şehri selamla."}]}],
         })
+
+    def test_gemini_and_places_support_english_language(self):
+        self.respond({"candidates": [{"content": {"parts": [{"text": "Bring a jacket."}]}}]})
+        self.assertEqual(gemini.generate_text("Give a tip.", language="en"), "Bring a jacket.")
+        body = json.loads(self.connection.request.call_args.kwargs["body"])
+        self.assertEqual(body["systemInstruction"], {"parts": [{"text": "Respond in English."}]})
+
+        self.respond({})
+        google_places.get_place_details("place-123", language="en")
+        args = self.connection.request.call_args.args
+        self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=en&regionCode=TR"))
 
     def test_config_is_required_only_when_calling_the_provider(self):
         for function, argument, variable in (

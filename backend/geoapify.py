@@ -5,7 +5,7 @@ HOST = "api.geoapify.com"
 
 
 def geocode_location(query: str) -> dict[str, float] | None:
-    """En iyi adres eşleşmesinin koordinatlarını döndür."""
+    """Türkiye içindeki en iyi adres eşleşmesinin koordinatlarını döndür."""
     data = request_json(
         SERVICE,
         HOST,
@@ -13,6 +13,7 @@ def geocode_location(query: str) -> dict[str, float] | None:
         params={
             "text": query,
             "lang": "tr",
+            "filter": "countrycode:tr",
             "limit": 1,
             "format": "json",
             "apiKey": require_env(SERVICE, "GEOAPIFY_API_KEY"),
@@ -22,6 +23,39 @@ def geocode_location(query: str) -> dict[str, float] | None:
     if not results:
         return None
     return {"latitude": results[0]["lat"], "longitude": results[0]["lon"]}
+
+
+def reverse_geocode(latitude: float, longitude: float, *, language: str = "tr") -> str | None:
+    """Koordinat için okunabilir kısa konum etiketi döndür."""
+    data = request_json(
+        SERVICE,
+        HOST,
+        "/v1/geocode/reverse",
+        params={
+            "lat": latitude,
+            "lon": longitude,
+            "lang": language,
+            "limit": 1,
+            "format": "json",
+            "apiKey": require_env(SERVICE, "GEOAPIFY_API_KEY"),
+        },
+    )
+    results = data.get("results", [])
+    if not results:
+        return None
+    item = results[0]
+    parts = [
+        part for part in (
+            item.get("suburb") or item.get("neighbourhood") or item.get("district"),
+            item.get("city") or item.get("county") or item.get("state"),
+        )
+        if part
+    ]
+    if parts:
+        # Remove consecutive duplicates (e.g. district == city)
+        unique = list(dict.fromkeys(parts))
+        return ", ".join(unique)
+    return item.get("formatted") or item.get("address_line1")
 
 
 def get_walking_route(

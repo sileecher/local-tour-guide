@@ -6,22 +6,24 @@ Copy .env.example to .env and set GOOGLE_PLACES_API_KEY and GEOAPIFY_API_KEY. We
 
 ```bash
 python -m pip install -r requirements.txt
-python -m uvicorn backend.api:app --env-file .env --reload
+python -m uvicorn backend.api:app --reload
 ```
+
+`.env` is loaded automatically on startup (you can still pass `--env-file .env` or export environment variables directly).
 
 Open [the tour guide](http://localhost:8000/) or [the interactive API docs](http://localhost:8000/docs). FastAPI serves both the page and the API. Browser location requires localhost or HTTPS.
 
-### Google Maps location picker
+### Interactive map location picker
 
 Enable [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript/get-api-key) in Google Cloud and set `GOOGLE_MAPS_BROWSER_KEY` in .env to a separate browser key. Restrict the key to Maps JavaScript API and the website origins that will serve the app, such as `http://localhost:8000/*` for local development.
 
 For a local demo, you can set `GOOGLE_MAPS_BROWSER_KEY` to the same key as `GOOGLE_PLACES_API_KEY` if it has access to both APIs. Set `GOOGLE_MAPS_ALLOW_LOCAL_SHARED_KEY=1` in .env and open the app at `http://localhost:8000`. This exposes the shared key to the local browser session. Use a dedicated browser key on a public deployment.
 
-**Pick on Google Maps** lets you click a point and confirm it as the starting location. If the embedded map is unavailable, open Google Maps from the picker, [copy the point's coordinates](https://support.google.com/maps/answer/18539), and paste them in the dialog.
+**Pick on map** lets you click or drag a pin to choose a starting location. If the Google Maps JavaScript API key is missing or fails authentication, the dialog automatically falls back to an interactive OpenStreetMap (Leaflet) map. You can also paste decimal coordinates or a Google Maps link directly into the dialog.
 
 ### Gemini visit tips
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env. Open a place and click **Get a Gemini tip** for a short suggestion in Turkish based on the selected category, visit time, walking duration and forecast.
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env. Open a place and click **Get a Gemini tip** for a short suggestion in the active UI language (`EN` or `TR`) based on the place type, category, visit time, walking duration and forecast.
 
 ## Backend API
 
@@ -41,7 +43,7 @@ Errors look like this:
 
 #### `GET /api/location`
 
-Finds the coordinates of a location.
+Finds the coordinates of a location in Türkiye.
 
 Request
 
@@ -53,6 +55,22 @@ Response
 
 ```json
 { "latitude": 41.0055, "longitude": 28.9768 }
+```
+
+#### `GET /api/reverse-location`
+
+Returns a short readable label (district/city) for a coordinate pair. Optionally pass `lang` (`tr` or `en`).
+
+Request
+
+```
+GET /api/reverse-location?lat=39.9208&lon=32.8541&lang=en
+```
+
+Response
+
+```json
+{ "label": "Kızılay, Ankara" }
 ```
 
 #### `GET /api/places`

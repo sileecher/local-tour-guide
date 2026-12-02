@@ -4,14 +4,207 @@
 
   var Data = window.TourData;
 
-  var CATEGORY_LABEL = { eat: "Eat", shop: "Shop", visit: "Visit" };
-  var SUGGESTIONS = {
-    eat: ["Cafe", "Kebab", "Bakery", "Dessert", "Tea"],
-    shop: ["Bookstore", "Souvenirs", "Vintage", "Music"],
-    visit: ["Museum", "Park", "History", "Viewpoint"]
+  var I18N = {
+    en: {
+      pageTitle: "Local Tour Guide - Find places nearby",
+      heroTitle: "Find the right place, right now.",
+      heroSub: "Tell us where you are, what you feel like doing and when. We will show what is closest, how long the walk is and what the weather will be like.",
+      whereLabel: "Where are you?",
+      useMyLocation: "Use my location",
+      locating: "Locating...",
+      pickOnMap: "Pick on map",
+      orDivider: "or enter an area",
+      areaPlaceholder: "Kızılay, Ankara",
+      setArea: "Set area",
+      catLabel: "What do you want to do?",
+      categories: { eat: "Eat", shop: "Shop", visit: "Visit" },
+      suggestions: {
+        eat: ["Cafe", "Kebab", "Bakery", "Dessert", "Tea"],
+        shop: ["Bookstore", "Souvenirs", "Vintage", "Music"],
+        visit: ["Museum", "Park", "History", "Viewpoint"]
+      },
+      tryLabel: "Try:",
+      hourLabel: "At what time?",
+      todayTime: "Today · Türkiye time",
+      tomorrowTime: "Tomorrow · Türkiye time",
+      queryLabel: "Looking for something specific?",
+      queryPlaceholder: "Cafe, bookstore, museum...",
+      searchBtn: "Search",
+      resultsTitle: "Closest matches",
+      mapTitle: "Choose a starting point",
+      mapLink: "Open Google Maps in a new tab",
+      mapCoordsLabel: "Latitude, longitude (or Google Maps link)",
+      cancel: "Cancel",
+      useLocation: "Use this location",
+      searchingAround: function (label) { return "Searching around " + label + "."; },
+      mapPointLabel: "the selected point on the map",
+      yourLocationLabel: "your location",
+      geoUnsupported: "Your browser does not support location. Please enter an area instead.",
+      geoWaiting: "Waiting for your browser to share your location.",
+      geoError: "We could not get your location. Please enter an area instead.",
+      geoDenied: "Location permission was denied. Allow it in your browser, or enter an area instead.",
+      geoUnavailable: "Your position is not available right now. Please enter an area instead.",
+      geoTimeout: "Finding your location took too long. Check location services and try again, or enter an area instead.",
+      enterAreaPrompt: "Enter an area, for example Kızılay, Ankara.",
+      lookingUp: function (text) { return "Looking up " + text + "..."; },
+      areaNotFound: function (text) { return 'No location found for "' + text + '". Try adding a city name.'; },
+      areaError: function (msg) { return "Could not look up the area. " + msg; },
+      chooseStartWarn: "Choose a starting point with your location, the map or an area name.",
+      searchingTitle: "Searching nearby",
+      searchingText: "Looking for places that match your filters.",
+      pickStartTitle: "Pick a starting point",
+      pickStartText: "Use your location, pick on the map or enter an area to see nearby places.",
+      noMatchTitle: "No places match",
+      noMatchText: "Try another search term, time or area.",
+      loadErrorTitle: "Could not load places",
+      selectPlaceTitle: "Select a place",
+      selectPlacePending: "Details will appear when matches are ready.",
+      selectPlaceRetry: "Run the search again to see details.",
+      selectPlacePrompt: "Choose a place on the left to see its rating, walking time and the weather.",
+      nothingToShowTitle: "Nothing to show",
+      nothingToShowText: "There is no place to show details for. Change your search to see more.",
+      addressUnavailable: "Address unavailable",
+      unrated: "Unrated",
+      ratingLabel: "Rating",
+      reviewsCount: function (n) { return n.toLocaleString("en-US") + " reviews"; },
+      reviewCountUnavailable: "Review count unavailable",
+      walkingTimeLabel: "Walking time",
+      weatherAtLabel: function (hh) { return "Weather at " + hh + ":00"; },
+      atSelectedTime: "At the selected time",
+      open: "Open",
+      hoursUnavailable: "Hours unavailable",
+      straightLineDistance: "Straight-line distance",
+      regularHours: "Regular opening hours",
+      reviewsHeading: function (n) { return "Recent reviews (" + n + ")"; },
+      anonymousReviewer: "Google user",
+      directionsBtn: "Walking directions in Google Maps",
+      geminiBtn: "Get a Gemini tip",
+      geminiLoading: "Asking Gemini…",
+      geminiUnavailable: "Gemini is unavailable right now. Try again.",
+      unavailable: "Unavailable",
+      minUnit: "min",
+      onFoot: "on foot",
+      precipChance: function (p) { return p + "% chance of precipitation"; },
+      windSpeed: function (w) { return "wind " + w + " km/h"; },
+      weather: {
+        sunny: "Sunny",
+        clear: "Clear",
+        partly: "Partly cloudy",
+        overcast: "Overcast",
+        fog: "Fog",
+        thunderstorms: "Thunderstorms",
+        snow: "Snow",
+        drizzle: "Drizzle",
+        rain: "Rain"
+      }
+    },
+    tr: {
+      pageTitle: "Local Tour Guide - Yakındaki yerleri keşfet",
+      heroTitle: "Doğru yeri, tam zamanında bul.",
+      heroSub: "Nerede olduğunu, ne yapmak istediğini ve saati seç. En yakın mekânları, yürüyüş süresini ve hava durumunu anında gösterelim.",
+      whereLabel: "Neredesin?",
+      useMyLocation: "Konumumu kullan",
+      locating: "Konum alınıyor...",
+      pickOnMap: "Haritadan seç",
+      orDivider: "veya bir bölge yaz",
+      areaPlaceholder: "Kızılay, Ankara",
+      setArea: "Konumu ayarla",
+      catLabel: "Ne yapmak istiyorsun?",
+      categories: { eat: "Yeme & İçme", shop: "Alışveriş", visit: "Gezi" },
+      suggestions: {
+        eat: ["Kafe", "Kebap", "Fırın", "Tatlı", "Çay"],
+        shop: ["Kitapçı", "Hediyelik", "Antika", "Plak"],
+        visit: ["Müze", "Park", "Tarihi Yer", "Seyir Noktası"]
+      },
+      tryLabel: "Öneriler:",
+      hourLabel: "Saat kaçta?",
+      todayTime: "Bugün · Türkiye saati",
+      tomorrowTime: "Yarın · Türkiye saati",
+      queryLabel: "Özel bir şey mi arıyorsun?",
+      queryPlaceholder: "Kafe, kitapçı, müze...",
+      searchBtn: "Ara",
+      resultsTitle: "En yakın sonuçlar",
+      mapTitle: "Başlangıç noktası seç",
+      mapLink: "Google Maps'i yeni sekmede aç",
+      mapCoordsLabel: "Enlem, boylam (veya Google Maps bağlantısı)",
+      cancel: "Vazgeç",
+      useLocation: "Bu konumu kullan",
+      searchingAround: function (label) { return label + " çevresinde aranıyor."; },
+      mapPointLabel: "haritada seçilen nokta",
+      yourLocationLabel: "mevcut konumun",
+      geoUnsupported: "Tarayıcın konum özelliğini desteklemiyor. Lütfen bir bölge adı yaz.",
+      geoWaiting: "Tarayıcıdan konum izni bekleniyor.",
+      geoError: "Konumun alınamadı. Lütfen bir bölge adı yaz.",
+      geoDenied: "Konum izni reddedildi. Tarayıcıdan izin ver veya bir bölge adı yaz.",
+      geoUnavailable: "Konum bilgisi şu an kullanılamıyor. Lütfen bir bölge adı yaz.",
+      geoTimeout: "Konum alma süresi doldu. Cihaz konum servislerini kontrol edip tekrar dene veya bölge yaz.",
+      enterAreaPrompt: "Bir bölge yaz, örneğin Kızılay, Ankara.",
+      lookingUp: function (text) { return text + " aranıyor..."; },
+      areaNotFound: function (text) { return '"' + text + '" için konum bulunamadı. Şehir adı eklemeyi dene.'; },
+      areaError: function (msg) { return "Bölge sorgulanamadı. " + msg; },
+      chooseStartWarn: "Konumunu kullan, haritadan seç veya bir bölge adı gir.",
+      searchingTitle: "Yakında aranıyor",
+      searchingText: "Filtrelerine uyan mekânlar getiriliyor.",
+      pickStartTitle: "Başlangıç noktası seç",
+      pickStartText: "Yakındaki yerleri görmek için konumunu kullan, haritadan seç veya bir bölge yaz.",
+      noMatchTitle: "Eşleşen mekân yok",
+      noMatchText: "Farklı bir arama kelimesi, saat veya bölge dene.",
+      loadErrorTitle: "Mekânlar yüklenemedi",
+      selectPlaceTitle: "Bir mekân seç",
+      selectPlacePending: "Sonuçlar hazır olduğunda detaylar burada görünecek.",
+      selectPlaceRetry: "Detayları görmek için aramayı tekrar çalıştır.",
+      selectPlacePrompt: "Puanı, yürüyüş süresini ve hava durumunu görmek için soldan bir mekân seç.",
+      nothingToShowTitle: "Gösterilecek yer yok",
+      nothingToShowText: "Detayı gösterilecek mekân bulunamadı. Filtreleri değiştirip tekrar dene.",
+      addressUnavailable: "Adres bilgisi yok",
+      unrated: "Puansız",
+      ratingLabel: "Puan",
+      reviewsCount: function (n) { return n.toLocaleString("tr-TR") + " yorum"; },
+      reviewCountUnavailable: "Yorum sayısı yok",
+      walkingTimeLabel: "Yürüyüş süresi",
+      weatherAtLabel: function (hh) { return hh + ":00 hava durumu"; },
+      atSelectedTime: "Seçilen saatte",
+      open: "Açık",
+      hoursUnavailable: "Saat bilgisi yok",
+      straightLineDistance: "Kuş uçuşu mesafe",
+      regularHours: "Çalışma saatleri",
+      reviewsHeading: function (n) { return "Son yorumlar (" + n + ")"; },
+      anonymousReviewer: "Google kullanıcısı",
+      directionsBtn: "Google Maps'te yol tarifi",
+      geminiBtn: "Gemini önerisi al",
+      geminiLoading: "Gemini'ye soruluyor…",
+      geminiUnavailable: "Gemini şu an yanıt veremiyor. Tekrar dene.",
+      unavailable: "Bilgi yok",
+      minUnit: "dk",
+      onFoot: "yürüyerek",
+      precipChance: function (p) { return "%" + p + " yağış olasılığı"; },
+      windSpeed: function (w) { return "rüzgâr " + w + " km/sa"; },
+      weather: {
+        sunny: "Güneşli",
+        clear: "Açık",
+        partly: "Parçalı bulutlu",
+        overcast: "Kapalı",
+        fog: "Sisli",
+        thunderstorms: "Fırtına",
+        snow: "Karlı",
+        drizzle: "Çiseleme",
+        rain: "Yağmurlu"
+      }
+    }
   };
 
+  function getSavedLang() {
+    try {
+      var saved = window.localStorage.getItem("ltg_lang");
+      if (saved === "tr" || saved === "en") return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "en";
+  }
+
   var state = {
+    lang: getSavedLang(),
     origin: null,
     category: "eat",
     hour: 12,
@@ -22,6 +215,7 @@
   };
 
   var locationRequest;
+  var reverseRequest;
   var searchRequest;
   var detailRequest;
 
@@ -39,8 +233,13 @@
     suggestions: document.getElementById("suggestions"),
     results: document.getElementById("results"),
     count: document.getElementById("result-count"),
-    detail: document.getElementById("detail")
+    detail: document.getElementById("detail"),
+    langButtons: document.querySelectorAll(".lang-btn")
   };
+
+  function msg() {
+    return I18N[state.lang] || I18N.en;
+  }
 
   /* ---------- small helpers ---------- */
 
@@ -72,7 +271,7 @@
     var tomorrow = state.hour < now.hour;
     var date = new Date(Date.UTC(now.year, now.month - 1, now.day + (tomorrow ? 1 : 0)));
     state.at = date.toISOString().slice(0, 10) + "T" + pad(state.hour) + ":00";
-    els.visitTime.textContent = (tomorrow ? "Tomorrow" : "Today") + " · Türkiye time";
+    els.visitTime.textContent = tomorrow ? msg().tomorrowTime : msg().todayTime;
   }
 
   function formatDistance(m) {
@@ -82,7 +281,7 @@
   var STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
 
   function ratingText(rating) {
-    return Number.isFinite(rating) ? STAR + rating.toFixed(1) : "Unrated";
+    return Number.isFinite(rating) ? STAR + rating.toFixed(1) : msg().unrated;
   }
 
   var WEATHER_ICONS = {
@@ -111,14 +310,15 @@
   }
 
   function weatherCondition(code, daylight) {
+    var w = msg().weather;
     if (!Number.isFinite(code)) { return [null, ""]; }
-    if (code === 0) { return daylight ? ["sunny", "Sunny"] : ["clear", "Clear"]; }
-    if (code < 3) { return ["partly", "Partly cloudy"]; }
-    if (code === 3) { return ["cloudy", "Overcast"]; }
-    if (code === 45 || code === 48) { return ["cloudy", "Fog"]; }
-    if (code >= 95) { return ["rain", "Thunderstorms"]; }
-    if ((code >= 71 && code <= 77) || code === 85 || code === 86) { return ["cloudy", "Snow"]; }
-    return ["rain", code < 60 ? "Drizzle" : "Rain"];
+    if (code === 0) { return daylight ? ["sunny", w.sunny] : ["clear", w.clear]; }
+    if (code < 3) { return ["partly", w.partly]; }
+    if (code === 3) { return ["cloudy", w.overcast]; }
+    if (code === 45 || code === 48) { return ["cloudy", w.fog]; }
+    if (code >= 95) { return ["rain", w.thunderstorms]; }
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) { return ["cloudy", w.snow]; }
+    return ["rain", code < 60 ? w.drizzle : w.rain];
   }
 
   var EMPTY_ART = {
@@ -131,6 +331,73 @@
       '<div class="empty">' + EMPTY_ART[art] +
       '<div class="empty-title">' + esc(title) + "</div><p>" + esc(text) + "</p></div>"
     );
+  }
+
+  function directionsUrl(origin, destination) {
+    var url = new URL("https://www.google.com/maps/dir/");
+    url.search = new URLSearchParams({
+      api: "1",
+      origin: origin.latitude + "," + origin.longitude,
+      destination: destination.latitude + "," + destination.longitude,
+      travelmode: "walking"
+    });
+    return url.href;
+  }
+
+  /* ---------- language ---------- */
+
+  function applyStaticCopy() {
+    var m = msg();
+    document.documentElement.lang = state.lang;
+    document.title = m.pageTitle;
+    document.getElementById("hero-title").textContent = m.heroTitle;
+    document.getElementById("hero-sub").textContent = m.heroSub;
+    document.getElementById("where-label").textContent = m.whereLabel;
+    if (!els.locateBtn.disabled) {
+      els.locateLabel.textContent = m.useMyLocation;
+    }
+    els.mapBtn.textContent = m.pickOnMap;
+    document.getElementById("or-divider-text").textContent = m.orDivider;
+    els.areaInput.placeholder = m.areaPlaceholder;
+    els.areaBtn.textContent = m.setArea;
+    document.getElementById("cat-label").textContent = m.catLabel;
+    document.getElementById("cat-eat-label").textContent = m.categories.eat;
+    document.getElementById("cat-shop-label").textContent = m.categories.shop;
+    document.getElementById("cat-visit-label").textContent = m.categories.visit;
+    document.getElementById("hour-label").textContent = m.hourLabel;
+    document.getElementById("query-label").textContent = m.queryLabel;
+    els.query.placeholder = m.queryPlaceholder;
+    document.getElementById("search-btn").textContent = m.searchBtn;
+    document.getElementById("results-title").textContent = m.resultsTitle;
+    document.getElementById("map-title").textContent = m.mapTitle;
+    document.getElementById("map-link").textContent = m.mapLink;
+    document.getElementById("map-coordinates-label").textContent = m.mapCoordsLabel;
+    document.getElementById("map-cancel").textContent = m.cancel;
+    document.getElementById("map-apply").textContent = m.useLocation;
+
+    els.langButtons.forEach(function (btn) {
+      var active = btn.getAttribute("data-lang") === state.lang;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    if (window.TourMap?.setLanguage) {
+      window.TourMap.setLanguage(state.lang);
+    }
+  }
+
+  function setLanguage(lang) {
+    if (!I18N[lang] || lang === state.lang) return;
+    state.lang = lang;
+    try { window.localStorage.setItem("ltg_lang", lang); } catch { /* ignore */ }
+    applyStaticCopy();
+    if (state.origin) {
+      var label = state.origin.resolvedLabel || state.origin.area || (
+        state.origin.source === "gps" ? msg().yourLocationLabel : msg().mapPointLabel
+      );
+      setStatus(msg().searchingAround(label), "ok");
+    }
+    runSearch();
   }
 
   /* ---------- setup ---------- */
@@ -147,8 +414,8 @@
   }
 
   function renderSuggestions() {
-    var list = SUGGESTIONS[state.category] || [];
-    var html = '<span class="chips-label">Try:</span>';
+    var list = msg().suggestions[state.category] || [];
+    var html = '<span class="chips-label">' + esc(msg().tryLabel) + "</span>";
     list.forEach(function (word) {
       var active = state.query.toLowerCase() === word.toLowerCase() ? " active" : "";
       html += '<button type="button" class="chip' + active + '" data-word="' + esc(word) + '">' + esc(word) + "</button>";
@@ -163,16 +430,32 @@
     els.status.className = "status-line" + (kind ? " " + kind : "");
   }
 
-  function setOrigin(origin) {
+  function enrichOriginLabel(origin) {
+    reverseRequest?.abort();
+    var req = new AbortController();
+    reverseRequest = req;
+    Data.reverseArea(origin, state.lang, req.signal).then(function (label) {
+      if (req.signal.aborted || !label || state.origin !== origin) return;
+      origin.resolvedLabel = label;
+      origin.label = label;
+      setStatus(msg().searchingAround(label), "ok");
+    });
+  }
+
+  function setOrigin(origin, shouldReverse) {
+    reverseRequest?.abort();
     state.origin = origin;
-    setStatus("Searching around " + origin.label + ".", "ok");
+    setStatus(msg().searchingAround(origin.label), "ok");
+    if (shouldReverse) {
+      enrichOriginLabel(origin);
+    }
     readForm();
     runSearch();
   }
 
   function resetLocateButton() {
     els.locateBtn.disabled = false;
-    els.locateLabel.textContent = "Use my location";
+    els.locateLabel.textContent = msg().useMyLocation;
   }
 
   function beginLocationRequest() {
@@ -189,7 +472,7 @@
     locationRequest = null;
     resetLocateButton();
     els.areaInput.value = "";
-    setOrigin({ ...point, label: "the point selected on Google Maps" });
+    setOrigin({ ...point, source: "map", label: msg().mapPointLabel }, true);
   }
 
   function finishLocationRequest(request) {
@@ -201,14 +484,14 @@
 
   function useMyLocation() {
     if (!("geolocation" in navigator)) {
-      setStatus("Your browser does not support location. Please enter an area instead.", "warn");
+      setStatus(msg().geoUnsupported, "warn");
       return;
     }
     var request = beginLocationRequest();
     var previousArea = els.areaInput.value;
     els.locateBtn.disabled = true;
-    els.locateLabel.textContent = "Locating...";
-    setStatus("Waiting for your browser to share your location.");
+    els.locateLabel.textContent = msg().locating;
+    setStatus(msg().geoWaiting);
 
     navigator.geolocation.getCurrentPosition(
       function (pos) {
@@ -217,20 +500,21 @@
         setOrigin({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
-          label: "your location"
-        });
+          source: "gps",
+          label: msg().yourLocationLabel
+        }, true);
       },
       function (err) {
         if (!finishLocationRequest(request)) { return; }
-        var msg = "We could not get your location. Please enter an area instead.";
+        var text = msg().geoError;
         if (err.code === 1) {
-          msg = "Location permission was denied. Allow it in your browser, or enter an area instead.";
+          text = msg().geoDenied;
         } else if (err.code === 2) {
-          msg = "Your position is not available right now. Please enter an area instead.";
+          text = msg().geoUnavailable;
         } else if (err.code === 3) {
-          msg = "Finding your location took too long. Check that location services are turned on for your device, then try again or enter an area instead.";
+          text = msg().geoTimeout;
         }
-        setStatus(msg, "warn");
+        setStatus(text, "warn");
       },
       { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
     );
@@ -239,24 +523,22 @@
   async function useTypedArea() {
     var text = els.areaInput.value.trim();
     if (!text) {
-      setStatus("Enter an area, for example Kızılay, Ankara.", "warn");
+      setStatus(msg().enterAreaPrompt, "warn");
       return;
     }
     var request = beginLocationRequest();
-    state.origin = null;
-    runSearch();
-    setStatus("Looking up " + text + "...");
+    setStatus(msg().lookingUp(text));
     try {
       var area = await Data.findArea(text, request.signal);
       if (!finishLocationRequest(request)) { return; }
       if (!area) {
-        setStatus('No location found for "' + text + '". Try adding a city name.', "warn");
+        setStatus(msg().areaNotFound(text), "warn");
         return;
       }
-      setOrigin({ ...area, label: text, area: text });
+      setOrigin({ ...area, source: "area", label: text, area: text }, false);
     } catch (error) {
       if (!finishLocationRequest(request)) { return; }
-      setStatus("Could not look up the area. " + error.message, "warn");
+      setStatus(msg().areaError(error.message), "warn");
     }
   }
 
@@ -265,7 +547,7 @@
   function renderLoadingList() {
     els.count.textContent = "0";
     els.results.setAttribute("aria-busy", "true");
-    els.results.innerHTML = emptyBlock("search", "Searching nearby", "Looking for places that match your filters.");
+    els.results.innerHTML = emptyBlock("search", msg().searchingTitle, msg().searchingText);
   }
 
   function renderList() {
@@ -273,20 +555,12 @@
     els.count.textContent = state.results.length;
 
     if (!state.origin) {
-      els.results.innerHTML = emptyBlock(
-        "pin",
-        "Pick a starting point",
-        "Use your location, pick on Google Maps or enter an area to see nearby places."
-      );
+      els.results.innerHTML = emptyBlock("pin", msg().pickStartTitle, msg().pickStartText);
       return;
     }
 
     if (!state.results.length) {
-      els.results.innerHTML = emptyBlock(
-        "search",
-        "No places match",
-        "Try another search term, time or area."
-      );
+      els.results.innerHTML = emptyBlock("search", msg().noMatchTitle, msg().noMatchText);
       return;
     }
 
@@ -298,7 +572,7 @@
         '" data-id="' + esc(p.place_id) + '" aria-pressed="' + selected + '">' +
         '<span class="rank">' + (i + 1) + "</span>" +
         '<span><span class="place-name">' + esc(p.name) + "</span>" +
-        '<span class="place-meta">' + esc(p.type || CATEGORY_LABEL[state.category]) + "</span></span>" +
+        '<span class="place-meta">' + esc(p.type || msg().categories[state.category]) + "</span></span>" +
         '<span class="place-side"><span class="place-dist">' + formatDistance(p.distance_meters) + "</span>" +
         '<span class="place-rate">' + ratingText(p.rating) + "</span></span>" +
         "</button>";
@@ -323,7 +597,7 @@
     searchRequest = request;
     renderLoadingList();
     els.detail.className = "panel detail-panel";
-    els.detail.innerHTML = emptyBlock("pin", "Select a place", "Details will appear when matches are ready.");
+    els.detail.innerHTML = emptyBlock("pin", msg().selectPlaceTitle, msg().selectPlacePending);
 
     try {
       var list = await Data.searchPlaces(state, request.signal);
@@ -337,8 +611,8 @@
       if (request.signal.aborted) { return; }
       state.selectedId = null;
       els.results.removeAttribute("aria-busy");
-      els.results.innerHTML = emptyBlock("search", "Could not load places", error.message);
-      els.detail.innerHTML = emptyBlock("pin", "Select a place", "Run the search again to see details.");
+      els.results.innerHTML = emptyBlock("search", msg().loadErrorTitle, error.message);
+      els.detail.innerHTML = emptyBlock("pin", msg().selectPlaceTitle, msg().selectPlaceRetry);
     }
   }
 
@@ -348,6 +622,34 @@
     return state.results.find(function (place) { return place.place_id === state.selectedId; });
   }
 
+  function renderReviews(reviews) {
+    if (!Array.isArray(reviews)) return "";
+    var visible = reviews
+      .filter(function (review) { return review?.text?.text?.trim(); })
+      .slice(0, 3);
+    if (!visible.length) return "";
+    var items = visible.map(function (review) {
+      var author = review.authorAttribution?.displayName || msg().anonymousReviewer;
+      var when = review.relativePublishTimeDescription || "";
+      var stars = Number.isFinite(review.rating) ? ratingText(review.rating) : "";
+      return (
+        '<li class="review-item">' +
+        '<div class="review-head">' +
+        '<span class="review-author">' + esc(author) + "</span>" +
+        '<span class="review-meta">' + stars + (when ? " · " + esc(when) : "") + "</span>" +
+        "</div>" +
+        '<p class="review-text">' + esc(review.text.text.trim()) + "</p>" +
+        "</li>"
+      );
+    }).join("");
+    return (
+      '<details class="place-reviews">' +
+      "<summary>" + esc(msg().reviewsHeading(visible.length)) + "</summary>" +
+      '<ul class="review-list">' + items + "</ul>" +
+      "</details>"
+    );
+  }
+
   function bindVisitTip(context, signal) {
     var button = document.getElementById("d-tip-button");
     var output = document.getElementById("d-tip-output");
@@ -355,12 +657,14 @@
     button.addEventListener("click", async function () {
       button.disabled = true;
       output.hidden = false;
-      output.textContent = "Asking Gemini…";
+      output.textContent = msg().geminiLoading;
       try {
         var tip = await Data.getVisitTip(context, signal);
         if (!signal.aborted) { output.textContent = tip; }
-      } catch {
-        if (!signal.aborted) { output.textContent = "Gemini is unavailable right now. Try again."; }
+      } catch (error) {
+        if (!signal.aborted) {
+          output.textContent = error?.message ? msg().geminiUnavailable + " (" + error.message + ")" : msg().geminiUnavailable;
+        }
       } finally {
         if (!signal.aborted) { button.disabled = false; }
       }
@@ -374,8 +678,8 @@
     if (!place) {
       els.detail.className = "panel detail-panel";
       els.detail.innerHTML = state.origin && !state.results.length
-        ? emptyBlock("search", "Nothing to show", "There is no place to show details for. Change your search to see more.")
-        : emptyBlock("pin", "Select a place", "Choose a place on the left to see its rating, walking time and the weather.");
+        ? emptyBlock("search", msg().nothingToShowTitle, msg().nothingToShowText)
+        : emptyBlock("pin", msg().selectPlaceTitle, msg().selectPlacePrompt);
       return;
     }
 
@@ -383,39 +687,45 @@
     detailRequest = request;
     var visitAt = state.at;
     var category = state.category;
+    var lang = state.lang;
+    var m = msg();
     els.detail.className = "panel detail-panel cat-" + state.category;
 
     var skeleton = '<span class="skeleton"></span>';
     els.detail.innerHTML =
       '<div class="detail-top">' +
-      '<span class="tag">' + CATEGORY_LABEL[state.category] + "</span>" +
+      '<span class="tag">' + esc(m.categories[state.category]) + "</span>" +
       (place.type ? '<span class="tag tag-soft">' + esc(place.type) + "</span>" : "") +
       '<h2 class="detail-name">' + esc(place.name) + "</h2>" +
-      '<p class="detail-address">' + esc(place.address || "Address unavailable") + "</p>" +
+      '<p class="detail-address">' + esc(place.address || m.addressUnavailable) + "</p>" +
       '<span class="place-source" translate="no">Google Maps</span></div>' +
       '<div class="detail-body">' +
       '<div class="stat-grid">' +
-      '<div class="stat"><div class="stat-label">Rating</div><div class="stat-value" id="d-rating">' +
+      '<div class="stat"><div class="stat-label">' + esc(m.ratingLabel) + '</div><div class="stat-value" id="d-rating">' +
       ratingText(place.rating) + "</div>" +
       '<div class="stat-sub" id="d-rating-sub">&nbsp;</div></div>' +
-      '<div class="stat"><div class="stat-label">Walking time</div><div class="stat-value" id="d-walk">' + skeleton + "</div>" +
+      '<div class="stat"><div class="stat-label">' + esc(m.walkingTimeLabel) + '</div><div class="stat-value" id="d-walk">' + skeleton + "</div>" +
       '<div class="stat-sub" id="d-walk-sub">&nbsp;</div></div>' +
-      '<div class="stat"><div class="stat-label">Weather at ' + pad(state.hour) + ':00</div><div class="stat-value" id="d-weather">' + skeleton + "</div>" +
+      '<div class="stat"><div class="stat-label">' + esc(m.weatherAtLabel(pad(state.hour))) + '</div><div class="stat-value" id="d-weather">' + skeleton + "</div>" +
       '<div class="stat-sub" id="d-weather-sub">&nbsp;</div></div>' +
       "</div>" +
       '<ul class="info-list">' +
-      "<li><span>At the selected time</span><span>" + (place.open_at ? "Open" : "Hours unavailable") + "</span></li>" +
-      "<li><span>Straight-line distance</span><span>" + formatDistance(place.distance_meters) + "</span></li>" +
+      "<li><span>" + esc(m.atSelectedTime) + "</span><span>" + esc(place.open_at ? m.open : m.hoursUnavailable) + "</span></li>" +
+      "<li><span>" + esc(m.straightLineDistance) + "</span><span>" + formatDistance(place.distance_meters) + "</span></li>" +
       "</ul>" +
-      '<details class="opening-hours" id="d-hours" hidden><summary>Regular opening hours</summary><ul></ul></details>' +
+      '<details class="opening-hours" id="d-hours" hidden><summary>' + esc(m.regularHours) + "</summary><ul></ul></details>" +
+      '<div id="d-reviews"></div>' +
       '<section class="visit-tip" aria-label="Gemini visit tip">' +
-      '<button id="d-tip-button" class="btn btn-outline-dark" type="button" disabled>Get a Gemini tip</button>' +
+      '<div class="detail-actions">' +
+      '<button id="d-tip-button" class="btn btn-outline-dark" type="button" disabled>' + esc(m.geminiBtn) + "</button>" +
+      '<a class="btn btn-outline-dark" href="' + esc(directionsUrl(state.origin, place.location)) + '" target="_blank" rel="noopener">' + esc(m.directionsBtn) + "</a>" +
+      "</div>" +
       '<p class="visit-tip-output" id="d-tip-output" role="status" hidden></p></section>' +
       "</div>";
 
     var signal = request.signal;
     var [placeResult, routeResult, weatherResult] = await Promise.allSettled([
-      Data.getPlaceDetails(place.place_id, signal),
+      Data.getPlaceDetails(place.place_id, lang, signal),
       Data.getRoute(state.origin, place.location, signal),
       Data.getWeather(place.location, visitAt, signal)
     ]);
@@ -424,17 +734,26 @@
     var details = placeResult.value;
     var route = routeResult.value;
     var weather = weatherResult.value;
+    var weatherPair = weather ? weatherCondition(weather.weather_code, weather.is_day) : [null, ""];
+
     bindVisitTip({
       category: category,
       visit_at: visitAt,
       walking_minutes: route?.duration_minutes,
       temperature_celsius: weather?.temperature_celsius,
-      precipitation_probability: weather?.precipitation_probability
+      precipitation_probability: weather?.precipitation_probability,
+      wind_speed_kmh: weather?.wind_speed_kmh,
+      weather_description: weatherPair[1] || undefined,
+      place_name: place.name,
+      place_type: place.type || undefined,
+      lang: lang
     }, signal);
+
     document.getElementById("d-rating").innerHTML = ratingText(details?.rating ?? place.rating);
     document.getElementById("d-rating-sub").textContent = Number.isFinite(details?.user_rating_count)
-      ? details.user_rating_count.toLocaleString("en-US") + " reviews"
-      : "Review count unavailable";
+      ? m.reviewsCount(details.user_rating_count)
+      : m.reviewCountUnavailable;
+
     var schedule = details?.opening_hours?.weekdayDescriptions;
     if (schedule?.length) {
       var hours = document.getElementById("d-hours");
@@ -444,21 +763,27 @@
       hours.hidden = false;
     }
 
-    document.getElementById("d-walk").textContent = route ? Math.round(route.duration_minutes) + " min" : "Unavailable";
-    document.getElementById("d-walk-sub").textContent = route ? formatDistance(route.distance_meters) + " on foot" : "";
+    var reviewsContainer = document.getElementById("d-reviews");
+    if (reviewsContainer) {
+      reviewsContainer.innerHTML = renderReviews(details?.reviews);
+    }
+
+    document.getElementById("d-walk").textContent = route ? Math.round(route.duration_minutes) + " " + m.minUnit : m.unavailable;
+    document.getElementById("d-walk-sub").textContent = route ? formatDistance(route.distance_meters) + " " + m.onFoot : "";
     if (!weather) {
-      document.getElementById("d-weather").textContent = "Unavailable";
+      document.getElementById("d-weather").textContent = m.unavailable;
       return;
     }
-    var [icon, description] = weatherCondition(weather.weather_code, weather.is_day);
-    var temperature = Number.isFinite(weather.temperature_celsius) ? weather.temperature_celsius + "°C" : "Unavailable";
+    var icon = weatherPair[0];
+    var description = weatherPair[1];
+    var temperature = Number.isFinite(weather.temperature_celsius) ? weather.temperature_celsius + "°C" : m.unavailable;
     document.getElementById("d-weather").innerHTML = (icon ? weatherIcon(icon) : "") + temperature;
     var conditions = [description];
     if (Number.isFinite(weather.precipitation_probability)) {
-      conditions.push(weather.precipitation_probability + "% chance of precipitation");
+      conditions.push(m.precipChance(weather.precipitation_probability));
     }
     if (Number.isFinite(weather.wind_speed_kmh)) {
-      conditions.push("wind " + weather.wind_speed_kmh + " km/h");
+      conditions.push(m.windSpeed(weather.wind_speed_kmh));
     }
     document.getElementById("d-weather-sub").textContent = conditions.filter(Boolean).join(" · ");
   }
@@ -470,6 +795,12 @@
     state.hour = parseInt(els.hour.value, 10);
     state.query = els.query.value.trim();
   }
+
+  els.langButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setLanguage(btn.getAttribute("data-lang"));
+    });
+  });
 
   els.locateBtn.addEventListener("click", useMyLocation);
 
@@ -494,7 +825,7 @@
     }
     if (!area && state.origin?.area) { state.origin = null; }
     if (!state.origin && !locationRequest) {
-      setStatus("Choose a starting point with your location, Google Maps or an area name.", "warn");
+      setStatus(msg().chooseStartWarn, "warn");
     }
     runSearch();
   });
@@ -532,6 +863,7 @@
   /* ---------- start ---------- */
 
   setupHours();
+  applyStaticCopy();
   readForm();
   runSearch();
 })();

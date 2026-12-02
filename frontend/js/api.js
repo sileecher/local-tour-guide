@@ -2,10 +2,43 @@
   "use strict";
 
   const defaultQueries = {
-    eat: "restoranlar",
-    shop: "alışveriş",
-    visit: "gezilecek yerler"
+    tr: {
+      eat: "restoranlar",
+      shop: "alışveriş",
+      visit: "gezilecek yerler"
+    },
+    en: {
+      eat: "restaurants",
+      shop: "shopping",
+      visit: "places to visit"
+    }
   };
+
+  const DETAIL_TTL_MS = 5 * 60 * 1000;
+  const ROUTE_TTL_MS = 5 * 60 * 1000;
+  const WEATHER_TTL_MS = 10 * 60 * 1000;
+
+  const detailCache = new Map();
+  const routeCache = new Map();
+  const weatherCache = new Map();
+
+  function readCache(cache, key) {
+    const entry = cache.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      cache.delete(key);
+      return null;
+    }
+    return entry.value;
+  }
+
+  function writeCache(cache, key, value, ttlMs) {
+    if (cache.size > 100) {
+      cache.delete(cache.keys().next().value);
+    }
+    cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+    return value;
+  }
 
   async function request(path, { parameters, data, signal } = {}) {
     const query = parameters ? "?" + new URLSearchParams(parameters) : "";
@@ -44,31 +77,67 @@
       }
     },
 
-    searchPlaces({ origin, category, query, at }, signal) {
+    async reverseArea(point, lang, signal) {
+      try {
+        const res = await get(
+          "/reverse-location",
+          { lat: point.latitude, lon: point.longitude, lang: lang || "tr" },
+          signal
+        );
+        return res.label || null;
+      } catch {
+        return null;
+      }
+    },
+
+    searchPlaces({ origin, category, query, at, lang }, signal) {
+      const activeLang = defaultQueries[lang] ? lang : "tr";
       return get("/places", {
-        q: query || defaultQueries[category],
+        q: query || defaultQueries[activeLang][category],
         lat: origin.latitude,
         lon: origin.longitude,
         category,
-        at
+        at,
+        lang: activeLang
       }, signal);
     },
 
-    getPlaceDetails(id, signal) {
-      return get("/places/" + encodeURIComponent(id), null, signal);
+    async getPlaceDetails(id, langOrSignal, maybeSignal) {
+      const hasLang = typeof langOrSignal === "string";
+      const lang = hasLang ? langOrSignal : "tr";
+      const signal = hasLang ? maybeSignal : langOrSignal;
+      const key = lang + ":" + id;
+      const cached = readCache(detailCache, key);
+      if (cached) return cached;
+      const details = await get("/places/" + encodeURIComponent(id), { lang }, signal);
+      return writeCache(detailCache, key, details, DETAIL_TTL_MS);
     },
 
-    getRoute(origin, destination, signal) {
-      return get("/route", {
+    async getRoute(origin, destination, signal) {
+      const key = [
+        origin.latitude.toFixed(4),
+        origin.longitude.toFixed(4),
+        destination.latitude.toFixed(4),
+        destination.longitude.toFixed(4)
+      ].join("|");
+      const cached = readCache(routeCache, key);
+      if (cached) return cached;
+      const route = await get("/route", {
         origin_lat: origin.latitude,
         origin_lon: origin.longitude,
         destination_lat: destination.latitude,
         destination_lon: destination.longitude
       }, signal);
+      return writeCache(routeCache, key, route, ROUTE_TTL_MS);
     },
 
     async getWeather(location, at, signal) {
-      const forecast = await get("/weather", { lat: location.latitude, lon: location.longitude }, signal);
+      const key = location.latitude.toFixed(2) + "," + location.longitude.toFixed(2);
+      let forecast = readCache(weatherCache, key);
+      if (!forecast) {
+        forecast = await get("/weather", { lat: location.latitude, lon: location.longitude }, signal);
+        writeCache(weatherCache, key, forecast, WEATHER_TTL_MS);
+      }
       return forecast.find(hour => hour.time === at) || null;
     },
 

@@ -42,10 +42,16 @@ def _distance_meters(origin: dict[str, float], destination: dict[str, float]) ->
     return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1, haversine)))
 
 
-def search_places(query: str, *, origin: dict[str, float] | None = None) -> list[dict]:
+def _locale(language: str = "tr") -> dict[str, str]:
+    return {"languageCode": language, "regionCode": "TR"}
+
+
+def search_places(
+    query: str, *, origin: dict[str, float] | None = None, language: str = "tr"
+) -> list[dict]:
     """Türkiye'deki eşleşmeleri, konum verilirse en yakın olanlardan başlayarak döndür."""
     fields = SEARCH_FIELDS
-    payload = {"textQuery": f"{query}, Türkiye", **LOCALE}
+    payload = {"textQuery": f"{query}, Türkiye", **_locale(language)}
     if origin is not None:
         fields += NEARBY_FIELDS
         payload.update(
@@ -99,13 +105,13 @@ def search_places(query: str, *, origin: dict[str, float] | None = None) -> list
     return results
 
 
-def get_place_details(place_id: str) -> dict:
+def get_place_details(place_id: str, *, language: str = "tr") -> dict:
     """Seçilen mekânın puanını, çalışma saatlerini ve yorumlarını döndür."""
     data = request_json(
         SERVICE,
         HOST,
         f"/v1/places/{quote(place_id, safe='')}",
-        params=LOCALE,
+        params=_locale(language),
         headers={
             "X-Goog-Api-Key": require_env(SERVICE, "GOOGLE_PLACES_API_KEY"),
             "X-Goog-FieldMask": DETAIL_FIELDS,

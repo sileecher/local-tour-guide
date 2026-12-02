@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -15,28 +16,47 @@ from pydantic import BaseModel, Field, NaiveDatetime
 from . import gemini, geoapify, google_places, open_meteo
 from ._http import APIError
 
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 app = FastAPI(title="Local Tour Guide API")
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 
 SearchText = Annotated[str, Query(min_length=1, pattern=r"\S")]
 Latitude = Annotated[float, Query(ge=-90, le=90)]
 Longitude = Annotated[float, Query(ge=-180, le=180)]
 Category = Literal["eat", "shop", "visit"]
+Language = Literal["tr", "en"]
 CATEGORY_TYPES = {
     "eat": {
-        "food", "restaurant", "cafe", "coffee_shop", "tea_house", "bakery",
-        "bar", "ice_cream_shop", "dessert_shop", "meal_takeaway",
+        "food", "restaurant", "cafe", "coffee_shop", "coffee_roastery", "tea_house", "bakery",
+        "bar", "pub", "wine_bar", "ice_cream_shop", "dessert_shop", "pastry_shop", "confectionery",
+        "donut_shop", "juice_shop", "deli", "meal_takeaway", "meal_delivery",
+        "fast_food_restaurant", "turkish_restaurant", "kebab_shop", "pizza_restaurant",
+        "hamburger_restaurant", "seafood_restaurant", "steak_house",
+        "breakfast_restaurant", "brunch_restaurant", "sandwich_shop",
     },
     "shop": {
-        "store", "book_store", "shopping_mall", "market", "supermarket", "grocery_store",
-        "department_store", "clothing_store", "gift_shop", "electronics_store",
+        "store", "book_store", "shopping_mall", "shopping_center", "market", "flea_market",
+        "supermarket", "grocery_store", "convenience_store", "department_store", "discount_store",
+        "clothing_store", "shoe_store", "boutique", "gift_shop", "jewelry_store",
+        "electronics_store", "cell_phone_store", "home_goods_store", "furniture_store",
+        "hardware_store", "florist", "sporting_goods_store", "toy_store", "pet_store",
     },
     "visit": {
-        "tourist_attraction", "park", "garden", "national_park", "museum", "art_museum",
-        "history_museum", "art_gallery", "historical_landmark", "historical_place",
-        "cultural_landmark", "monument", "castle", "mosque", "church", "synagogue",
-        "aquarium", "zoo", "amusement_park", "observation_deck",
+        "tourist_attraction", "park", "garden", "botanical_garden", "national_park", "state_park",
+        "wildlife_park", "picnic_ground", "hiking_area", "beach", "marina", "plaza",
+        "museum", "art_museum", "history_museum", "art_gallery", "cultural_center",
+        "performing_arts_theater", "amphitheater", "opera_house", "concert_hall", "library",
+        "historical_landmark", "historical_place", "cultural_landmark", "monument", "castle",
+        "mosque", "church", "synagogue", "monastery", "shrine", "place_of_worship",
+        "aquarium", "zoo", "planetarium", "amusement_park", "observation_deck", "scenic_spot",
+        "stadium", "spa", "visitor_center",
     },
 }
 MINUTES_IN_WEEK = 7 * 24 * 60
@@ -48,6 +68,11 @@ class VisitTipRequest(BaseModel):
     walking_minutes: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     temperature_celsius: float | None = Field(default=None, allow_inf_nan=False)
     precipitation_probability: int | None = Field(default=None, ge=0, le=100)
+    wind_speed_kmh: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    weather_description: str | None = Field(default=None, max_length=80)
+    place_name: str | None = Field(default=None, max_length=120)
+    place_type: str | None = Field(default=None, max_length=80)
+    lang: Language | None = None
 
 
 def _minute_of_week(point: dict) -> int:
@@ -56,7 +81,7 @@ def _minute_of_week(point: dict) -> int:
 
 def _open_at(hours: dict | None, visit: datetime | None) -> bool | None:
     periods = (hours or {}).get("periods")
-    if visit is None or periods is None:
+    if visit is None or not periods:
         return None
     # Google Places numbers Sunday as 0.
     minute = _minute_of_week({
@@ -115,6 +140,13 @@ def location(q: SearchText) -> dict:
     return coordinates
 
 
+@app.get("/api/reverse-location")
+def reverse_location(lat: Latitude, lon: Longitude, lang: Language = "tr") -> dict[str, str | None]:
+    """Koordinat için okunabilir semt/ilçe etiketi döndür."""
+    label = geoapify.reverse_geocode(lat, lon, language=lang)
+    return {"label": label}
+
+
 @app.get("/api/places")
 def places(
     q: SearchText,
@@ -122,12 +154,18 @@ def places(
     lon: Longitude,
     category: Category | None = None,
     at: datetime | None = None,
+    lang: Language = "tr",
 ) -> list[dict]:
     """Eşleşen yakın mekânları mesafeye göre sırala."""
     if at is not None and at.tzinfo is not None:
         raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
 
-    matches = google_places.search_places(q.strip(), origin={"latitude": lat, "longitude": lon})
+    origin = {"latitude": lat, "longitude": lon}
+    matches = (
+        google_places.search_places(q.strip(), origin=origin)
+        if lang == "tr"
+        else google_places.search_places(q.strip(), origin=origin, language=lang)
+    )
     results = []
     for place in matches:
         if category is not None and CATEGORY_TYPES[category].isdisjoint(place["types"]):
@@ -150,9 +188,11 @@ def places(
 
 
 @app.get("/api/places/{place_id}")
-def place_details(place_id: str) -> dict:
+def place_details(place_id: str, lang: Language = "tr") -> dict:
     """Seçilen mekânın ayrıntılarını döndür."""
-    return google_places.get_place_details(place_id)
+    if lang == "tr":
+        return google_places.get_place_details(place_id)
+    return google_places.get_place_details(place_id, language=lang)
 
 
 @app.get("/api/route")
@@ -181,12 +221,24 @@ def weather(lat: Latitude, lon: Longitude) -> list[dict]:
 @app.post("/api/visit-tip")
 def visit_tip(visit: VisitTipRequest) -> dict[str, str]:
     """Seçilen ziyaret için Gemini'den kısa bir hazırlık önerisi al."""
-    context = json.dumps(visit.model_dump(mode="json", exclude_none=True), ensure_ascii=False)
+    language = visit.lang or "tr"
+    data = visit.model_dump(mode="json", exclude_none=True, exclude={"lang"})
+    context = json.dumps(data, ensure_ascii=False)
+    if language == "en":
+        prompt = (
+            "Write a practical preparation tip in English in at most two short sentences for the selected visit. "
+            "Category eat is dining, shop is shopping, visit is sightseeing. Time is Türkiye local time. "
+            "Use the provided place type, walking duration, or weather forecast if helpful. "
+            "Do not guess missing details or invent opening hours, prices, or events.\n"
+            f"Visit data: {context}"
+        )
+        return {"tip": gemini.generate_text(prompt, language="en").strip()}
+
     prompt = (
         "Seçilen ziyaret için Türkçe, en fazla iki kısa cümleyle pratik bir hazırlık önerisi yaz. "
         "Kategori eat ise yeme içme, shop ise alışveriş, visit ise gezidir. Saat Türkiye yerel saatidir. "
-        "Verilen yürüyüş süresini veya hava tahminini yararlıysa kullan. "
-        "Eksik verileri tahmin etme. Mekân adı, çalışma saati, fiyat veya etkinlik uydurma.\n"
+        "Verilen mekân türü, yürüyüş süresi veya hava tahminini yararlıysa kullan. "
+        "Eksik verileri tahmin etme. Verilmeyen mekân adı, çalışma saati, fiyat veya etkinlik uydurma.\n"
         f"Ziyaret verileri: {context}"
     )
     return {"tip": gemini.generate_text(prompt).strip()}
