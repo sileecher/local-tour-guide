@@ -77,7 +77,7 @@
       regularHours: "Regular opening hours",
       reviewsHeading: function (n) { return "Recent reviews (" + n + ")"; },
       anonymousReviewer: "Google user",
-      directionsBtn: "Walking directions in Google Maps",
+      directionsBtn: "Open walking directions in Google Maps",
       geminiBtn: "Get a Gemini tip",
       geminiLoading: "Asking Gemini…",
       geminiUnavailable: "Gemini is unavailable right now. Try again.",
@@ -170,7 +170,7 @@
       regularHours: "Çalışma saatleri",
       reviewsHeading: function (n) { return "Son yorumlar (" + n + ")"; },
       anonymousReviewer: "Google kullanıcısı",
-      directionsBtn: "Google Maps'te yol tarifi",
+      directionsBtn: "Google Maps'te yürüyüş yol tarifini aç",
       geminiBtn: "Gemini önerisi al",
       geminiLoading: "Gemini'ye soruluyor…",
       geminiUnavailable: "Gemini şu an yanıt veremiyor. Tekrar dene.",
@@ -848,9 +848,21 @@
     runSearch();
   });
 
+  /* On narrow screens the details panel sits below the results list,
+     so bring it into view after the user picks a result. */
+  function scrollDetailIntoViewOnMobile() {
+    if (!window.matchMedia("(max-width: 991.98px)").matches) { return; }
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    els.detail.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+
   els.results.addEventListener("click", function (e) {
     var item = e.target.closest(".place-item");
-    if (!item || item.classList.contains("selected")) { return; }
+    if (!item) { return; }
+    if (item.classList.contains("selected")) {
+      scrollDetailIntoViewOnMobile();
+      return;
+    }
     var selected = els.results.querySelector(".selected");
     selected?.classList.remove("selected");
     selected?.setAttribute("aria-pressed", "false");
@@ -858,6 +870,7 @@
     item.setAttribute("aria-pressed", "true");
     state.selectedId = item.getAttribute("data-id");
     renderDetail();
+    scrollDetailIntoViewOnMobile();
   });
 
   /* ---------- start ---------- */
