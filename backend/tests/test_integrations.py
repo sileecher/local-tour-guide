@@ -86,6 +86,38 @@ class IntegrationTests(unittest.TestCase):
             self.assertLess(rectangle["low"][coordinate], value)
             self.assertGreater(rectangle["high"][coordinate], value)
 
+    def test_search_nearby_uses_place_types_around_the_origin(self):
+        place = {
+            "displayName": {"text": "Kafe"},
+            "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+        }
+        self.respond({"places": [
+            {**place, "id": "farther", "location": {"latitude": 41.0255, "longitude": 28.9768}},
+            {**place, "id": "nearest", "location": {"latitude": 41.0065, "longitude": 28.9768}},
+            {
+                **place, "id": "abroad", "location": {"latitude": 41.0060, "longitude": 28.9768},
+                "addressComponents": [{"types": ["country"], "shortText": "GR"}],
+            },
+        ]})
+
+        results = google_places.search_nearby(SULTANAHMET, ["cafe", "book_store"], language="en")
+        self.assertEqual(
+            [(place["place_id"], place["distance_meters"]) for place in results],
+            [("nearest", 111), ("farther", 2224)],
+        )
+        self.connect.assert_called_once_with("places.googleapis.com", timeout=10)
+        args, kwargs = self.connection.request.call_args
+        self.assertEqual(args, ("POST", "/v1/places:searchNearby"))
+        self.assertEqual(json.loads(kwargs["body"]), {
+            "includedTypes": ["cafe", "book_store"],
+            "maxResultCount": 20,
+            "rankPreference": "DISTANCE",
+            "locationRestriction": {"circle": {"center": SULTANAHMET, "radius": 6000}},
+            "languageCode": "en",
+            "regionCode": "TR",
+        })
+        self.assertIn("places.regularOpeningHours.periods", kwargs["headers"]["X-Goog-FieldMask"])
+
     def test_place_details_preserve_opening_hours_and_reviews(self):
         hours = {"weekdayDescriptions": ["Pazartesi: 09:00–17:00"]}
         reviews = [{"rating": 5, "text": {"text": "Çok güzel", "languageCode": "tr"}}]

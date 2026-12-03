@@ -28,6 +28,7 @@ app.add_middleware(
 )
 
 SearchText = Annotated[str, Query(min_length=1, pattern=r"\S")]
+OptionalSearchText = Annotated[str | None, Query(min_length=1, pattern=r"\S")]
 Latitude = Annotated[float, Query(ge=-90, le=90)]
 Longitude = Annotated[float, Query(ge=-180, le=180)]
 Category = Literal["eat", "shop", "visit"]
@@ -58,6 +59,11 @@ CATEGORY_TYPES = {
         "aquarium", "zoo", "planetarium", "amusement_park", "observation_deck", "scenic_spot",
         "stadium", "spa", "visitor_center",
     },
+}
+# Nearby Search yalnızca Google'ın filtrelenebilir (Table A) türlerini kabul eder.
+NOT_FILTERABLE_TYPES = {"food", "place_of_worship", "shopping_center", "boutique", "amphitheater"}
+NEARBY_TYPES = {
+    category: sorted(types - NOT_FILTERABLE_TYPES) for category, types in CATEGORY_TYPES.items()
 }
 MINUTES_IN_WEEK = 7 * 24 * 60
 
@@ -149,9 +155,9 @@ def reverse_location(lat: Latitude, lon: Longitude, lang: Language = "tr") -> di
 
 @app.get("/api/places")
 def places(
-    q: SearchText,
     lat: Latitude,
     lon: Longitude,
+    q: OptionalSearchText = None,
     category: Category | None = None,
     at: datetime | None = None,
     lang: Language = "tr",
@@ -159,13 +165,16 @@ def places(
     """Eşleşen yakın mekânları mesafeye göre sırala."""
     if at is not None and at.tzinfo is not None:
         raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
+    if q is None and category is None:
+        raise HTTPException(status_code=422, detail="Bir arama metni veya kategori girin.")
 
     origin = {"latitude": lat, "longitude": lon}
-    matches = (
-        google_places.search_places(q.strip(), origin=origin)
-        if lang == "tr"
-        else google_places.search_places(q.strip(), origin=origin, language=lang)
-    )
+    if q is None:
+        matches = google_places.search_nearby(origin, NEARBY_TYPES[category], language=lang)
+    elif lang == "tr":
+        matches = google_places.search_places(q.strip(), origin=origin)
+    else:
+        matches = google_places.search_places(q.strip(), origin=origin, language=lang)
     results = []
     for place in matches:
         if category is not None and CATEGORY_TYPES[category].isdisjoint(place["types"]):

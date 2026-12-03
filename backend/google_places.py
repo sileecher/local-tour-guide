@@ -70,6 +70,35 @@ def search_places(
         },
         payload=payload,
     )
+    return _results(data, origin)
+
+
+def search_nearby(
+    origin: dict[str, float], included_types: list[str], *, language: str = "tr"
+) -> list[dict]:
+    """Verilen türlerdeki yakın mekânları en yakından başlayarak döndür."""
+    data = request_json(
+        SERVICE,
+        HOST,
+        "/v1/places:searchNearby",
+        headers={
+            "X-Goog-Api-Key": require_env(SERVICE, "GOOGLE_PLACES_API_KEY"),
+            "X-Goog-FieldMask": SEARCH_FIELDS + NEARBY_FIELDS,
+        },
+        payload={
+            "includedTypes": included_types,
+            "maxResultCount": 20,
+            "rankPreference": "DISTANCE",
+            "locationRestriction": {
+                "circle": {"center": origin, "radius": SEARCH_RADIUS_METERS},
+            },
+            **_locale(language),
+        },
+    )
+    return _results(data, origin)
+
+
+def _results(data: dict, origin: dict[str, float] | None) -> list[dict]:
     results = []
     for place in data.get("places", []):
         # regionCode yanıtı yerelleştirir. Ülkeyi adres bileşeninden doğrula.
