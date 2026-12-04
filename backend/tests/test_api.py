@@ -95,6 +95,57 @@ class APITests(unittest.TestCase):
             [("empty-periods", None), ("plaza-spot", None)],
         )
 
+    def test_category_without_name_uses_nearby_search_for_valid_types(self):
+        text_search = self.mock("google_places.search_places")
+        nearby = self.mock("google_places.search_nearby", return_value=[PLACE])
+        response = self.client.get(
+            "/api/places", params={**ORIGIN, "category": "visit", "lang": "en"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([place["place_id"] for place in response.json()], ["place-123"])
+        text_search.assert_not_called()
+        origin, included_types = nearby.call_args.args
+        self.assertEqual(origin, SULTANAHMET)
+        self.assertEqual(nearby.call_args.kwargs, {"language": "en"})
+        self.assertIn("museum", included_types)
+        self.assertLessEqual(len(included_types), 50)
+        self.assertTrue({"place_of_worship", "amphitheater"}.isdisjoint(included_types))
+
+    def test_places_needs_a_name_or_category(self):
+        nearby = self.mock("google_places.search_nearby")
+        response = self.client.get("/api/places", params=ORIGIN)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json(), {"detail": "Bir arama metni veya kategori girin."})
+        nearby.assert_not_called()
+
+    def test_closer_places_appear_before_farther_ones(self):
+        place = {
+            "displayName": {"text": "Kafe"},
+            "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+            "types": ["cafe"],
+            "businessStatus": "OPERATIONAL",
+        }
+        provider_response = {"places": [
+            {**place, "id": "far", "location": {"latitude": 41.0300, "longitude": 28.9768}},
+            {**place, "id": "near", "location": {"latitude": 41.0060, "longitude": 28.9768}},
+            {**place, "id": "middle", "location": {"latitude": 41.0150, "longitude": 28.9768}},
+        ]}
+        with patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "test-places-key"}), \
+                patch("backend._http.HTTPSConnection", autospec=True) as connect:
+            response_object = connect.return_value.getresponse.return_value.__enter__.return_value
+            response_object.status = 200
+            response_object.read.return_value = json.dumps(provider_response).encode("utf-8")
+            for params in ({"category": "eat"}, {"q": "kafe", "category": "eat"}):
+                with self.subTest(params=params):
+                    response = self.client.get("/api/places", params={**ORIGIN, **params})
+                    self.assertEqual(response.status_code, 200)
+                    places = response.json()
+                    self.assertEqual(
+                        [place["place_id"] for place in places], ["near", "middle", "far"],
+                    )
+                    distances = [place["distance_meters"] for place in places]
+                    self.assertEqual(distances, sorted(distances))
+
     def test_reverse_location_returns_label(self):
         reverse = self.mock("geoapify.reverse_geocode", return_value="Kızılay, Ankara")
         response = self.client.get("/api/reverse-location", params={**ORIGIN, "lang": "en"})

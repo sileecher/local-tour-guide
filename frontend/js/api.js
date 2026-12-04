@@ -1,19 +1,6 @@
 (function () {
   "use strict";
 
-  const defaultQueries = {
-    tr: {
-      eat: "restoranlar",
-      shop: "alışveriş",
-      visit: "gezilecek yerler"
-    },
-    en: {
-      eat: "restaurants",
-      shop: "shopping",
-      visit: "places to visit"
-    }
-  };
-
   const DETAIL_TTL_MS = 5 * 60 * 1000;
   const ROUTE_TTL_MS = 5 * 60 * 1000;
   const WEATHER_TTL_MS = 10 * 60 * 1000;
@@ -91,15 +78,17 @@
     },
 
     searchPlaces({ origin, category, query, at, lang }, signal) {
-      const activeLang = defaultQueries[lang] ? lang : "tr";
-      return get("/places", {
-        q: query || defaultQueries[activeLang][category],
+      const parameters = {
         lat: origin.latitude,
         lon: origin.longitude,
         category,
         at,
-        lang: activeLang
-      }, signal);
+        lang: lang === "en" ? "en" : "tr"
+      };
+      // Without a place name, the backend uses Nearby Search for the category.
+      const name = (query || "").trim();
+      if (name) parameters.q = name;
+      return get("/places", parameters, signal);
     },
 
     async getPlaceDetails(id, langOrSignal, maybeSignal) {

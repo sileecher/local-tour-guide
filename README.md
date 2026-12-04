@@ -75,12 +75,18 @@ Response
 
 #### `GET /api/places`
 
-Searches within 6 km of the given coordinates in Türkiye and sorts by straight-line distance. The required parameters are q, lat and lon. Optionally pass category (eat, shop or visit) and at (ISO 8601 date and time in Europe/Istanbul, without an offset). When at is provided, places whose regular hours indicate they are closed are excluded. Places with unknown hours have open_at set to null.
+Searches within 6 km of the given coordinates in Türkiye and sorts by straight-line distance, closest first. The required parameters are lat and lon, plus q, category or both. Pass q (a place name or text) to use Google Text Search. Without q, category (eat, shop or visit) uses Google Nearby Search for the place types in that category, such as cafés, bookstores and museums. Optionally pass at (ISO 8601 date and time in Europe/Istanbul, without an offset). When at is provided, places whose regular hours indicate they are closed are excluded. Places with unknown hours have open_at set to null.
 
 Request
 
 ```
-GET /api/places?q=museum&lat=41.0055&lon=28.9768&category=visit&at=2026-12-02T12:00
+GET /api/places?lat=41.0055&lon=28.9768&category=visit&at=2026-12-02T12:00
+```
+
+To search by name instead, add q:
+
+```
+GET /api/places?q=Arkeoloji%20M%C3%BCzesi&lat=41.0055&lon=28.9768&category=visit
 ```
 
 Response
