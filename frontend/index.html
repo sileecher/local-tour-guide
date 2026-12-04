@@ -122,6 +122,7 @@
             <h2 class="panel-title" id="results-title">Closest matches</h2>
             <span id="result-count" class="count-pill">0</span>
           </div>
+          <div id="visited-bar" class="visited-bar" hidden></div>
           <div id="results" class="results-list" aria-live="polite"></div>
           <p class="source-label" translate="no">Google Maps</p>
         </div>
@@ -151,6 +152,33 @@
     </form>
   </dialog>
 
+  <button type="button" id="chat-fab" class="chat-fab" aria-expanded="false" aria-controls="chat-drawer">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-3 10H7v-2h10v2zm0-3H7V7h10v2z"/>
+    </svg>
+    <span id="chat-fab-label">Ask Gemini Guide</span>
+  </button>
+
+  <aside id="chat-drawer" class="chat-drawer" aria-label="Gemini Tour Guide chat" hidden>
+    <div class="chat-header">
+      <div>
+        <h2 class="chat-title" id="chat-title">Gemini Tour Guide</h2>
+        <p class="chat-subtitle" id="chat-subtitle">Chat to pick a place &amp; jump straight to directions</p>
+      </div>
+      <div class="chat-header-actions">
+        <button type="button" id="chat-clear" class="chat-icon-btn" title="Clear chat">↺</button>
+        <button type="button" id="chat-close" class="chat-icon-btn" aria-label="Close chat">✕</button>
+      </div>
+    </div>
+    <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+    <div id="chat-starters" class="chat-starters"></div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-input" class="form-control" type="text" maxlength="1000"
+             placeholder="Ask for a fish restaurant in Sultanahmet..." autocomplete="off">
+      <button type="submit" id="chat-send" class="btn btn-accent">Send</button>
+    </form>
+  </aside>
+
   <footer class="site-footer">
     <div class="container-xl" id="footer-attribution">
       Geocoding and walking routes powered by <a href="https://www.geoapify.com/">Geoapify</a> and
@@ -165,6 +193,7 @@
     crossorigin="anonymous"></script>
   <script src="js/api.js"></script>
   <script src="js/map-picker.js"></script>
+  <script src="js/chat.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

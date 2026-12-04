@@ -152,3 +152,52 @@ def get_place_details(place_id: str, *, language: str = "tr") -> dict:
         "opening_hours": data.get("regularOpeningHours"),
         "reviews": data.get("reviews", []),
     }
+
+
+def resolve_place(
+    query: str, *, origin: dict[str, float] | None = None, language: str = "tr"
+) -> dict | None:
+    """Sohbetten seçilen tek bir mekânı Türkiye genelinde veya konum öncelikli bul."""
+    payload: dict = {
+        "textQuery": f"{query}, Türkiye",
+        "maxResultCount": 5,
+        **_locale(language),
+    }
+    if origin is not None:
+        payload["locationBias"] = {
+            "circle": {"center": origin, "radius": SEARCH_RADIUS_METERS},
+        }
+    data = request_json(
+        SERVICE,
+        HOST,
+        "/v1/places:searchText",
+        headers={
+            "X-Goog-Api-Key": require_env(SERVICE, "GOOGLE_PLACES_API_KEY"),
+            "X-Goog-FieldMask": SEARCH_FIELDS + NEARBY_FIELDS,
+        },
+        payload=payload,
+    )
+    for place in data.get("places", []):
+        in_turkey = any(
+            part.get("shortText") == "TR" and "country" in part.get("types", [])
+            for part in place.get("addressComponents", [])
+        )
+        coordinates = place.get("location")
+        if not in_turkey or not coordinates:
+            continue
+        if place.get("businessStatus") in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY", "FUTURE_OPENING"}:
+            continue
+        distance = round(_distance_meters(origin, coordinates)) if origin is not None else None
+        return {
+            "place_id": place["id"],
+            "name": place["displayName"]["text"],
+            "address": place.get("formattedAddress"),
+            "location": coordinates,
+            "distance_meters": distance,
+            "type": place.get("primaryTypeDisplayName", {}).get("text"),
+            "types": place.get("types", []),
+            "rating": place.get("rating"),
+            "opening_hours": place.get("regularOpeningHours"),
+            "business_status": place.get("businessStatus"),
+        }
+    return None

@@ -365,3 +365,70 @@ class APITests(unittest.TestCase):
                 response = self.client.post("/api/visit-tip", json={**payload, **invalid})
                 self.assertEqual(response.status_code, 422)
         generate.assert_not_called()
+
+    def test_nearby_visit_types_exclude_unsupported_monastery_and_shrine(self):
+        from backend.api import NEARBY_TYPES
+        self.assertNotIn("monastery", NEARBY_TYPES["visit"])
+        self.assertNotIn("shrine", NEARBY_TYPES["visit"])
+
+    def test_resolve_place_endpoint_returns_inferred_category(self):
+        fish_place = {
+            **PLACE,
+            "place_id": "fish-1",
+            "name": "Balıkçı Sabahattin",
+            "type": "Deniz Ürünleri Restoranı",
+            "types": ["seafood_restaurant", "restaurant"],
+            "distance_meters": 240,
+        }
+        resolve = self.mock("google_places.resolve_place", return_value=fish_place)
+        response = self.client.get(
+            "/api/places/resolve",
+            params={"q": "Balıkçı Sabahattin Sultanahmet", **ORIGIN, "lang": "tr"},
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["place_id"], "fish-1")
+        self.assertEqual(body["category"], "eat")
+        resolve.assert_called_once_with("Balıkçı Sabahattin Sultanahmet", origin=SULTANAHMET, language="tr")
+
+    def test_resolve_place_returns_404_when_missing(self):
+        self.mock("google_places.resolve_place", return_value=None)
+        response = self.client.get("/api/places/resolve", params={"q": "Olmayan Yer"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_chat_endpoint_returns_parsed_reply_and_recommendations(self):
+        gemini_json = json.dumps({
+            "reply": "Sultanahmet'te Balıkçı Sabahattin harika bir seçim!",
+            "recommendations": [{
+                "place_id": None,
+                "name": "Balıkçı Sabahattin",
+                "search_query": "Balıkçı Sabahattin Sultanahmet İstanbul",
+                "category": "eat",
+                "reason": "Tarihi ahşap konakta taze deniz ürünleri",
+            }],
+        }, ensure_ascii=False)
+        chat_mock = self.mock("gemini.generate_chat", return_value=gemini_json)
+        response = self.client.post("/api/chat", json={
+            "messages": [{"role": "user", "text": "Sultanahmet'te balıkçı öner"}],
+            "lang": "tr",
+            "visited_places": ["Eski Restoran"],
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIn("Balıkçı Sabahattin", data["reply"])
+        self.assertEqual(len(data["recommendations"]), 1)
+        self.assertEqual(data["recommendations"][0]["category"], "eat")
+        chat_mock.assert_called_once()
+        self.assertIn("Eski Restoran", chat_mock.call_args.kwargs["system_instruction"])
+
+    def test_chat_endpoint_falls_back_gracefully_on_plain_text(self):
+        self.mock("gemini.generate_chat", return_value="Merhaba, nasıl yardımcı olabilirim?")
+        response = self.client.post("/api/chat", json={
+            "messages": [{"role": "user", "text": "Selam"}],
+            "lang": "tr",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "reply": "Merhaba, nasıl yardımcı olabilirim?",
+            "recommendations": [],
+        })

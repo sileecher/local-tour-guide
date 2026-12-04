@@ -21,9 +21,13 @@ For a local demo, you can set `GOOGLE_MAPS_BROWSER_KEY` to the same key as `GOOG
 
 **Pick on map** lets you click or drag a pin to choose a starting location. If the Google Maps JavaScript API key is missing or fails authentication, the dialog automatically falls back to an interactive OpenStreetMap (Leaflet) map. You can also paste decimal coordinates or a Google Maps link directly into the dialog.
 
-### Gemini visit tips
+### Gemini visit tips & interactive chat
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env. Open a place and click **Get a Gemini tip** for a short suggestion in the active UI language (`EN` or `TR`) based on the place type, category, visit time, walking duration and forecast.
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env (optionally set `GEMINI_FALLBACK_MODEL` for automatic fallback when the primary model is overloaded). Open a place and click **Get a Gemini tip** for a short suggestion in the active UI language (`EN` or `TR`), or open **Ask Gemini Guide** to chat one-on-one and select your chosen venue directly on screen with walking directions.
+
+### Session-based visited places
+
+Click **Mark as visited** on any place to hide it from search results for the rest of the browser session (`sessionStorage`). You can reset the hidden list at any time from the results panel.
 
 ## Backend API
 

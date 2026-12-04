@@ -226,6 +226,58 @@ class IntegrationTests(unittest.TestCase):
         args = self.connection.request.call_args.args
         self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=en&regionCode=TR"))
 
+    def test_gemini_chat_and_fallback_model_on_503(self):
+        with patch.dict(os.environ, {"GEMINI_FALLBACK_MODEL": "backup-flash"}):
+            self.response.status = 503
+            first_error_then_ok = [503, 200]
+            def fake_getresponse():
+                status = first_error_then_ok.pop(0)
+                self.response.status = status
+                if status == 200:
+                    self.response.read.return_value = json.dumps({
+                        "candidates": [{"content": {"parts": [{"text": '{"reply":"Selam","recommendations":[]}'}]}}],
+                    }).encode("utf-8")
+                return self.connection.getresponse.return_value
+            self.connection.getresponse.side_effect = fake_getresponse
+
+            out = gemini.generate_chat(
+                [{"role": "user", "text": "Merhaba"}],
+                system_instruction="Rehber ol.",
+                response_mime_type="application/json",
+            )
+            self.assertEqual(out, '{"reply":"Selam","recommendations":[]}')
+            called_paths = [call.args[1] for call in self.connection.request.call_args_list]
+            self.assertEqual(called_paths, [
+                "/v1beta/models/test-gemini-model:generateContent",
+                "/v1beta/models/backup-flash:generateContent",
+            ])
+
+    def test_resolve_place_returns_first_operational_turkish_place(self):
+        self.respond({"places": [
+            {
+                "id": "closed-1",
+                "displayName": {"text": "Eski Balıkçı"},
+                "location": SULTANAHMET,
+                "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+                "businessStatus": "CLOSED_PERMANENTLY",
+            },
+            {
+                "id": "fish-1",
+                "displayName": {"text": "Balıkçı Sabahattin"},
+                "formattedAddress": "Cankurtaran, Fatih/İstanbul",
+                "location": {"latitude": 41.0048, "longitude": 28.9794},
+                "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+                "types": ["seafood_restaurant", "restaurant"],
+                "primaryTypeDisplayName": {"text": "Deniz Ürünleri Restoranı"},
+                "rating": 4.5,
+                "businessStatus": "OPERATIONAL",
+            },
+        ]})
+        place = google_places.resolve_place("Balıkçı Sabahattin", origin=SULTANAHMET, language="tr")
+        self.assertEqual(place["place_id"], "fish-1")
+        self.assertEqual(place["name"], "Balıkçı Sabahattin")
+        self.assertIsInstance(place["distance_meters"], int)
+
     def test_config_is_required_only_when_calling_the_provider(self):
         for function, argument, variable in (
             (google_places.search_places, "müze", "GOOGLE_PLACES_API_KEY"),

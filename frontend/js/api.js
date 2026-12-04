@@ -133,6 +133,28 @@
     async getVisitTip(data, signal) {
       const response = await request("/visit-tip", { data, signal });
       return response.tip;
+    },
+
+    async resolvePlace({ query, origin, at, lang }, signal) {
+      const parameters = {
+        q: query,
+        lang: lang === "en" ? "en" : "tr"
+      };
+      if (origin && Number.isFinite(origin.latitude) && Number.isFinite(origin.longitude)) {
+        parameters.lat = origin.latitude;
+        parameters.lon = origin.longitude;
+      }
+      if (at) parameters.at = at;
+      try {
+        return await get("/places/resolve", parameters, signal);
+      } catch (error) {
+        if (error.status === 404) return null;
+        throw error;
+      }
+    },
+
+    sendChat(payload, signal) {
+      return request("/chat", { data: payload, signal });
     }
   };
 })();

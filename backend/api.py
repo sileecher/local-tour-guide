@@ -61,7 +61,10 @@ CATEGORY_TYPES = {
     },
 }
 # Nearby Search yalnızca Google'ın filtrelenebilir (Table A) türlerini kabul eder.
-NOT_FILTERABLE_TYPES = {"food", "place_of_worship", "shopping_center", "boutique", "amphitheater"}
+NOT_FILTERABLE_TYPES = {
+    "food", "place_of_worship", "shopping_center", "boutique", "amphitheater",
+    "monastery", "shrine",
+}
 NEARBY_TYPES = {
     category: sorted(types - NOT_FILTERABLE_TYPES) for category, types in CATEGORY_TYPES.items()
 }
@@ -79,6 +82,95 @@ class VisitTipRequest(BaseModel):
     place_name: str | None = Field(default=None, max_length=120)
     place_type: str | None = Field(default=None, max_length=80)
     lang: Language | None = None
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "model"]
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class ChatOrigin(BaseModel):
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    label: str | None = Field(default=None, max_length=160)
+
+
+class ChatPlaceSummary(BaseModel):
+    place_id: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=160)
+    type: str | None = Field(default=None, max_length=80)
+    address: str | None = Field(default=None, max_length=240)
+    distance_meters: int | None = Field(default=None, ge=0)
+    rating: float | None = Field(default=None, ge=0, le=5)
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=24)
+    lang: Language = "tr"
+    origin: ChatOrigin | None = None
+    visit_at: NaiveDatetime | None = None
+    category: Category | None = None
+    places: list[ChatPlaceSummary] = Field(default_factory=list, max_length=15)
+    visited_places: list[str] = Field(default_factory=list, max_length=50)
+
+
+def _infer_category(types: list[str]) -> Category:
+    type_set = set(types)
+    for category in ("eat", "visit", "shop"):
+        if not CATEGORY_TYPES[category].isdisjoint(type_set):
+            return category
+    return "visit"
+
+
+def _parse_chat_payload(raw_text: str) -> dict:
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        return {"reply": raw_text.strip(), "recommendations": []}
+    if not isinstance(parsed, dict):
+        return {"reply": raw_text.strip(), "recommendations": []}
+
+    reply = parsed.get("reply")
+    if not isinstance(reply, str) or not reply.strip():
+        reply = raw_text.strip()
+    else:
+        reply = reply.strip()
+
+    recommendations = []
+    raw_recs = parsed.get("recommendations")
+    if isinstance(raw_recs, list):
+        for item in raw_recs:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            search_query = item.get("search_query") or name
+            if not isinstance(name, str) or not name.strip():
+                continue
+            place_id = item.get("place_id")
+            if not isinstance(place_id, str) or not place_id.strip():
+                place_id = None
+            category = item.get("category")
+            if category not in {"eat", "shop", "visit"}:
+                category = None
+            reason = item.get("reason")
+            recommendations.append({
+                "place_id": place_id.strip() if place_id else None,
+                "name": name.strip()[:120],
+                "search_query": str(search_query).strip()[:160],
+                "category": category,
+                "reason": reason.strip()[:180] if isinstance(reason, str) and reason.strip() else None,
+            })
+            if len(recommendations) >= 3:
+                break
+    return {"reply": reply, "recommendations": recommendations}
 
 
 def _minute_of_week(point: dict) -> int:
@@ -196,6 +288,37 @@ def places(
     return results
 
 
+@app.get("/api/places/resolve")
+def resolve_place(
+    q: SearchText,
+    lat: Latitude | None = None,
+    lon: Longitude | None = None,
+    at: datetime | None = None,
+    lang: Language = "tr",
+) -> dict:
+    """Sohbetten veya isimle seçilen tek bir mekânın ayrıntılı özetini döndür."""
+    if at is not None and at.tzinfo is not None:
+        raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
+    if (lat is None) != (lon is None):
+        raise HTTPException(status_code=422, detail="Enlem ve boylam birlikte verilmelidir.")
+
+    origin = {"latitude": lat, "longitude": lon} if lat is not None and lon is not None else None
+    place = google_places.resolve_place(q.strip(), origin=origin, language=lang)
+    if place is None:
+        raise HTTPException(status_code=404, detail="Mekân bulunamadı.")
+    return {
+        "place_id": place["place_id"],
+        "name": place["name"],
+        "address": place["address"],
+        "location": place["location"],
+        "distance_meters": place["distance_meters"],
+        "type": place["type"],
+        "rating": place["rating"],
+        "open_at": _open_at(place["opening_hours"], at),
+        "category": _infer_category(place["types"]),
+    }
+
+
 @app.get("/api/places/{place_id}")
 def place_details(place_id: str, lang: Language = "tr") -> dict:
     """Seçilen mekânın ayrıntılarını döndür."""
@@ -251,6 +374,61 @@ def visit_tip(visit: VisitTipRequest) -> dict[str, str]:
         f"Ziyaret verileri: {context}"
     )
     return {"tip": gemini.generate_text(prompt).strip()}
+
+
+@app.post("/api/chat")
+def chat(body: ChatRequest) -> dict:
+    """Gemini ile etkileşimli yerel rehber sohbeti yap ve seçilebilir mekân önerileri döndür."""
+    context = {
+        "origin": body.origin.model_dump(exclude_none=True) if body.origin else None,
+        "visit_at": body.visit_at.isoformat(timespec="minutes") if body.visit_at else None,
+        "category": body.category,
+        "current_results": [p.model_dump(exclude_none=True) for p in body.places],
+        "already_visited_in_session": body.visited_places,
+    }
+    context_json = json.dumps(context, ensure_ascii=False)
+    schema_hint = (
+        '{"reply": "...", "recommendations": ['
+        '{"place_id": null, "name": "...", "search_query": "...", "category": "eat|shop|visit", "reason": "..."}'
+        "]}"
+    )
+    if body.lang == "en":
+        instruction = (
+            "You are Local Tour Guide, a friendly, concise personal travel assistant for Türkiye. "
+            "Respond ONLY with valid JSON matching this exact shape: "
+            f"{schema_hint}\n"
+            "Rules:\n"
+            "- Write reply and reason in English, concisely (2-4 sentences).\n"
+            "- Never recommend any place listed in already_visited_in_session.\n"
+            "- If the user asks for options or decides on a venue (either from current_results or any real venue in Türkiye), "
+            "put up to 3 concrete venues in recommendations (put the user's chosen venue first).\n"
+            "- If a recommendation matches a place in current_results, copy its exact place_id; otherwise set place_id to null "
+            "and provide a clear search_query including the neighborhood/city (e.g. 'Balıkçı Sabahattin Sultanahmet İstanbul').\n"
+            "- If the user is just greeting or not asking for a venue yet, set recommendations to [].\n"
+            f"Current app context: {context_json}"
+        )
+    else:
+        instruction = (
+            "Sen Local Tour Guide uygulamasının samimi ve öz yerel gezi rehberisin (Türkiye odaklı). "
+            "YALNIZCA şu JSON biçiminde geçerli bir yanıt ver: "
+            f"{schema_hint}\n"
+            "Kurallar:\n"
+            "- reply ve reason alanlarını Türkçe ve kısa (2-4 cümle) yaz.\n"
+            "- already_visited_in_session listesindeki yerleri ASLA tekrar önerme.\n"
+            "- Kullanıcı öneri istediğinde veya bir mekâna karar verdiğinde (current_results içinden ya da Türkiye'deki herhangi gerçek bir mekân), "
+            "en fazla 3 somut mekânı recommendations dizisine ekle (kullanıcının karar verdiği mekânı ilk sıraya koy).\n"
+            "- Öneri current_results içindeki bir mekânla eşleşiyorsa onun tam place_id değerini yaz; değilse place_id null olsun "
+            "ve search_query alanına semt/şehir içeren net bir arama yaz (ör. 'Balıkçı Sabahattin Sultanahmet İstanbul').\n"
+            "- Kullanıcı yalnızca selam veriyorsa veya henüz mekân konuşulmuyorsa recommendations boş dizi [] olsun.\n"
+            f"Güncel uygulama bağlamı: {context_json}"
+        )
+
+    raw = gemini.generate_chat(
+        [m.model_dump() for m in body.messages],
+        system_instruction=instruction,
+        response_mime_type="application/json",
+    )
+    return _parse_chat_payload(raw)
 
 
 frontend = Path(__file__).resolve().parent.parent / "frontend"
