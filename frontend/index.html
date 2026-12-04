@@ -27,9 +27,17 @@
           </svg>
           <span>Local Tour Guide</span>
         </div>
-        <div class="lang-switch" role="group" aria-label="Language">
-          <button type="button" class="lang-btn" data-lang="tr" aria-pressed="false">TR</button>
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+        <div class="hero-actions">
+          <button type="button" id="favorites-toggle-btn" class="hero-pill-btn" aria-expanded="false" aria-controls="favorites-panel">
+            <span id="favorites-toggle-label">Saved (0)</span>
+          </button>
+          <button type="button" id="share-link-btn" class="hero-pill-btn">
+            <span id="share-link-label">Share</span>
+          </button>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="tr" aria-pressed="false">TR</button>
+            <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+          </div>
         </div>
       </div>
       <h1 class="hero-title" id="hero-title">Find the right place, right now.</h1>
@@ -113,6 +121,12 @@
         </div>
       </form>
     </section>
+
+    <!-- Saved favorites panel -->
+    <section id="favorites-panel" class="panel favorites-panel" aria-label="Saved places" hidden></section>
+
+    <!-- Multi-stop mini itinerary panel -->
+    <section id="itinerary-panel" class="panel itinerary-panel" aria-label="Mini walking route" hidden></section>
 
     <!-- Results and details -->
     <section class="row g-4 results-row" aria-label="Results">

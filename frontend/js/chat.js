@@ -66,8 +66,36 @@
     }
   };
 
+  const CHAT_STORAGE_KEY = "ltg_chat_history";
+  const MAX_STORED_MESSAGES = 30;
+
+  function loadHistory() {
+    try {
+      const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(item => item && (item.role === "user" || item.role === "model") && typeof item.text === "string")
+        .slice(-MAX_STORED_MESSAGES);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistory() {
+    try {
+      const clean = history
+        .filter(item => !item.isError)
+        .slice(-MAX_STORED_MESSAGES);
+      window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   let lang = "en";
-  let history = []; // { role: "user" | "model", text: string, recommendations?: [], isError?: boolean }
+  let history = loadHistory(); // { role: "user" | "model", text: string, recommendations?: [], isError?: boolean }
   let pending = false;
   let activeRequest = null;
 
@@ -170,6 +198,7 @@
     if (!text || pending) return;
 
     history.push({ role: "user", text });
+    saveHistory();
     input.value = "";
     pending = true;
     sendBtn.disabled = true;
@@ -202,6 +231,7 @@
         text: response.reply || "",
         recommendations: Array.isArray(response.recommendations) ? response.recommendations : []
       });
+      saveHistory();
     } catch (error) {
       if (request.signal.aborted) return;
       history.push({
@@ -268,6 +298,7 @@
     pending = false;
     sendBtn.disabled = false;
     history = [];
+    try { window.sessionStorage.removeItem(CHAT_STORAGE_KEY); } catch { /* ignore */ }
     renderStarters();
     renderMessages();
     input.focus();

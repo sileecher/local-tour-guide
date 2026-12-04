@@ -7,6 +7,7 @@
 
   const detailCache = new Map();
   const routeCache = new Map();
+  const itineraryCache = new Map();
   const weatherCache = new Map();
 
   function readCache(cache, key) {
@@ -155,6 +156,21 @@
 
     sendChat(payload, signal) {
       return request("/chat", { data: payload, signal });
+    },
+
+    async getItineraryRoute(waypoints, signal) {
+      const key = waypoints
+        .map(p => p.latitude.toFixed(4) + "," + p.longitude.toFixed(4))
+        .join("|");
+      const cached = readCache(itineraryCache, key);
+      if (cached) return cached;
+      const route = await request("/itinerary-route", {
+        data: {
+          waypoints: waypoints.map(p => ({ latitude: p.latitude, longitude: p.longitude }))
+        },
+        signal
+      });
+      return writeCache(itineraryCache, key, route, ROUTE_TTL_MS);
     }
   };
 })();

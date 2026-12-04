@@ -432,3 +432,31 @@ class APITests(unittest.TestCase):
             "reply": "Merhaba, nasıl yardımcı olabilirim?",
             "recommendations": [],
         })
+
+    def test_itinerary_route_endpoint_returns_multi_stop_legs(self):
+        expected = {
+            "total_distance_meters": 1350,
+            "total_duration_minutes": 17.0,
+            "legs": [
+                {"distance_meters": 620, "duration_minutes": 8.0},
+                {"distance_meters": 730, "duration_minutes": 9.0},
+            ],
+        }
+        multi = self.mock("geoapify.get_multi_stop_walking_route", return_value=expected)
+        waypoints = [
+            SULTANAHMET,
+            {"latitude": 41.0086, "longitude": 28.9802},
+            {"latitude": 41.0117, "longitude": 28.9813},
+        ]
+        response = self.client.post("/api/itinerary-route", json={"waypoints": waypoints})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), expected)
+        multi.assert_called_once_with(waypoints)
+
+    def test_itinerary_route_validates_waypoint_count(self):
+        multi = self.mock("geoapify.get_multi_stop_walking_route")
+        self.assertEqual(
+            self.client.post("/api/itinerary-route", json={"waypoints": [SULTANAHMET]}).status_code,
+            422,
+        )
+        multi.assert_not_called()

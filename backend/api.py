@@ -84,6 +84,15 @@ class VisitTipRequest(BaseModel):
     lang: Language | None = None
 
 
+class ItineraryWaypoint(BaseModel):
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class ItineraryRouteRequest(BaseModel):
+    waypoints: list[ItineraryWaypoint] = Field(min_length=2, max_length=8)
+
+
 class ChatMessage(BaseModel):
     role: Literal["user", "model"]
     text: str = Field(min_length=1, max_length=2000)
@@ -338,6 +347,17 @@ def route(
     walking_route = geoapify.get_walking_route(
         {"latitude": origin_lat, "longitude": origin_lon},
         {"latitude": destination_lat, "longitude": destination_lon},
+    )
+    if walking_route is None:
+        raise HTTPException(status_code=404, detail="Yürüyüş rotası bulunamadı.")
+    return walking_route
+
+
+@app.post("/api/itinerary-route")
+def itinerary_route(body: ItineraryRouteRequest) -> dict:
+    """Çok duraklı yürüyüş rotasının toplam süresini, mesafesini ve etaplarını döndür."""
+    walking_route = geoapify.get_multi_stop_walking_route(
+        [point.model_dump() for point in body.waypoints]
     )
     if walking_route is None:
         raise HTTPException(status_code=404, detail="Yürüyüş rotası bulunamadı.")

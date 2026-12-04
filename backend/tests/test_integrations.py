@@ -172,6 +172,35 @@ class IntegrationTests(unittest.TestCase):
             "mode": ["walk"], "units": ["metric"], "apiKey": ["test-geoapify-key"],
         })
 
+    def test_multi_stop_walking_route_returns_total_and_legs(self):
+        self.respond({"features": [{"properties": {
+            "distance": 1350,
+            "time": 1020,
+            "legs": [
+                {"distance": 620, "time": 480},
+                {"distance": 730, "time": 540},
+            ],
+        }}]})
+        stops = [
+            SULTANAHMET,
+            {"latitude": 41.0086, "longitude": 28.9802},
+            {"latitude": 41.0117, "longitude": 28.9813},
+        ]
+        result = geoapify.get_multi_stop_walking_route(stops)
+        self.assertEqual(result, {
+            "total_distance_meters": 1350,
+            "total_duration_minutes": 17.0,
+            "legs": [
+                {"distance_meters": 620, "duration_minutes": 8.0},
+                {"distance_meters": 730, "duration_minutes": 9.0},
+            ],
+        })
+        method, url = self.connection.request.call_args.args
+        self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/routing"))
+        self.assertEqual(parse_qs(urlsplit(url).query)["waypoints"], [
+            "41.0055,28.9768|41.0086,28.9802|41.0117,28.9813"
+        ])
+
     def test_forecast_uses_istanbul_time_without_api_key(self):
         self.respond({"hourly": {
             "time": ["2026-11-29T10:00", "2026-11-29T11:00"],

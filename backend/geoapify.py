@@ -79,3 +79,38 @@ def get_walking_route(
         return None
     route = routes[0]["properties"]
     return {"distance_meters": route["distance"], "duration_minutes": route["time"] / 60}
+
+
+def get_multi_stop_walking_route(waypoints: list[dict[str, float]]) -> dict | None:
+    """Birden fazla durak için toplam yürüyüş mesafesini, süresini ve etap detaylarını döndür."""
+    if len(waypoints) < 2:
+        return None
+    api_key = require_env(SERVICE, "GEOAPIFY_API_KEY")
+    encoded = "|".join(
+        f"{point['latitude']},{point['longitude']}" for point in waypoints
+    )
+    data = request_json(
+        SERVICE,
+        HOST,
+        "/v1/routing",
+        params={
+            "waypoints": encoded, "mode": "walk", "units": "metric", "apiKey": api_key,
+        },
+    )
+    routes = data.get("features", [])
+    if not routes:
+        return None
+    props = routes[0]["properties"]
+    raw_legs = props.get("legs") or []
+    legs = [
+        {"distance_meters": leg["distance"], "duration_minutes": leg["time"] / 60}
+        for leg in raw_legs
+        if "distance" in leg and "time" in leg
+    ]
+    if not legs:
+        legs = [{"distance_meters": props["distance"], "duration_minutes": props["time"] / 60}]
+    return {
+        "total_distance_meters": props["distance"],
+        "total_duration_minutes": props["time"] / 60,
+        "legs": legs,
+    }

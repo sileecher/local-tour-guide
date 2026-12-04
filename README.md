@@ -25,9 +25,12 @@ For a local demo, you can set `GOOGLE_MAPS_BROWSER_KEY` to the same key as `GOOG
 
 Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env (optionally set `GEMINI_FALLBACK_MODEL` for automatic fallback when the primary model is overloaded). Open a place and click **Get a Gemini tip** for a short suggestion in the active UI language (`EN` or `TR`), or open **Ask Gemini Guide** to chat one-on-one and select your chosen venue directly on screen with walking directions.
 
-### Session-based visited places
+### Session-based visited places, favorites & mini route
 
-Click **Mark as visited** on any place to hide it from search results for the rest of the browser session (`sessionStorage`). You can reset the hidden list at any time from the results panel.
+- Click **Mark as visited** on any place to hide it from search results for the rest of the browser session (`sessionStorage`).
+- Click **Save** to bookmark places in `localStorage`, and use **Share** to copy a URL that preserves the current location, category, hour, search query and selected place.
+- Click **Add to route** on 2+ places to build a multi-stop walking itinerary (`POST /api/itinerary-route`) with per-leg durations, reordering, total walking time and a multi-stop Google Maps link.
+- Gemini chat history is stored in `sessionStorage` so it persists across page reloads during the session.
 
 ## Backend API
 

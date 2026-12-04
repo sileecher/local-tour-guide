@@ -87,6 +87,27 @@
       allVisitedText: "Reset visited places for this session or try another filter to see more.",
       chatPickedBanner: "Selected from Gemini chat — details and walking directions are ready.",
       pickOriginForWalk: "Set a starting point for walking time",
+      favoritesToggle: function (n) { return "Saved (" + n + ")"; },
+      favoritesTitle: "Saved places",
+      favoritesEmpty: "No saved places yet. Click Save on any place to keep it here.",
+      favoriteAdd: "Save",
+      favoriteSaved: "Saved",
+      favoriteRemove: "Remove",
+      shareBtn: "Share",
+      shareCopied: "Link copied!",
+      routeAdd: "Add to route",
+      routeInList: function (n) { return "In route (#" + n + ")"; },
+      routeFull: "Route is full (max 6 stops).",
+      itineraryTitle: "My mini route",
+      itineraryStartLabel: "Starting point",
+      itineraryAddMoreHint: "Add at least one more stop (or set a starting point) to calculate total walking time.",
+      itineraryCalculating: "Calculating walking route…",
+      itineraryRouteUnavailable: "Walking route unavailable for these stops.",
+      itineraryTotal: function (mins, dist) { return "Total walk: " + mins + " min · " + dist; },
+      itineraryOpenMaps: "Open full route in Google Maps",
+      itineraryClear: "Clear route",
+      itineraryMoveUp: "Move up",
+      itineraryMoveDown: "Move down",
       geminiBtn: "Get a Gemini tip",
       geminiLoading: "Asking Gemini…",
       geminiUnavailable: "Gemini is unavailable right now. Try again.",
@@ -189,6 +210,27 @@
       allVisitedText: "Daha fazla yer görmek için bu oturumdaki ziyaret listesini sıfırla veya filtreleri değiştir.",
       chatPickedBanner: "Gemini sohbetinden seçildi — detaylar ve yol tarifi hazır.",
       pickOriginForWalk: "Yürüyüş süresi için başlangıç noktası seç",
+      favoritesToggle: function (n) { return "Favoriler (" + n + ")"; },
+      favoritesTitle: "Kaydedilen yerler",
+      favoritesEmpty: "Henüz favori mekân yok. Beğendiğin bir mekânda Kaydet'e basarak burada saklayabilirsin.",
+      favoriteAdd: "Favorilere ekle",
+      favoriteSaved: "Favorilerde",
+      favoriteRemove: "Kaldır",
+      shareBtn: "Paylaş",
+      shareCopied: "Link kopyalandı!",
+      routeAdd: "Rotama ekle",
+      routeInList: function (n) { return "Rotada (#" + n + ")"; },
+      routeFull: "Rota dolu (en fazla 6 durak).",
+      itineraryTitle: "Mini gezi rotam",
+      itineraryStartLabel: "Başlangıç noktası",
+      itineraryAddMoreHint: "Toplam yürüyüş süresini görmek için bir durak daha ekle (veya başlangıç noktası seç).",
+      itineraryCalculating: "Yürüyüş rotası hesaplanıyor…",
+      itineraryRouteUnavailable: "Bu duraklar arasında yürüyüş rotası hesaplanamadı.",
+      itineraryTotal: function (mins, dist) { return "Toplam yürüyüş: " + mins + " dk · " + dist; },
+      itineraryOpenMaps: "Tüm rotayı Google Maps'te aç",
+      itineraryClear: "Rotayı temizle",
+      itineraryMoveUp: "Yukarı taşı",
+      itineraryMoveDown: "Aşağı taşı",
       geminiBtn: "Gemini önerisi al",
       geminiLoading: "Gemini'ye soruluyor…",
       geminiUnavailable: "Gemini şu an yanıt veremiyor. Tekrar dene.",
@@ -222,24 +264,58 @@
   }
 
   var VISITED_STORAGE_KEY = "ltg_visited_places";
+  var FAVORITES_STORAGE_KEY = "ltg_favorites";
+  var ITINERARY_STORAGE_KEY = "ltg_itinerary";
+  var MAX_ITINERARY_STOPS = 6;
 
-  function loadVisitedMap() {
+  function loadJson(storage, key, fallback) {
     try {
-      var raw = window.sessionStorage.getItem(VISITED_STORAGE_KEY);
-      if (!raw) return {};
+      var raw = storage.getItem(key);
+      if (!raw) return fallback;
       var parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : {};
+      return parsed !== null && typeof parsed === typeof fallback ? parsed : fallback;
     } catch {
-      return {};
+      return fallback;
     }
   }
 
-  function saveVisitedMap(map) {
+  function saveJson(storage, key, value) {
     try {
-      window.sessionStorage.setItem(VISITED_STORAGE_KEY, JSON.stringify(map));
+      storage.setItem(key, JSON.stringify(value));
     } catch {
       // ignore storage errors
     }
+  }
+
+  function loadVisitedMap() {
+    var parsed = loadJson(window.sessionStorage, VISITED_STORAGE_KEY, {});
+    return Array.isArray(parsed) ? {} : parsed;
+  }
+
+  function saveVisitedMap(map) {
+    saveJson(window.sessionStorage, VISITED_STORAGE_KEY, map);
+  }
+
+  function loadFavoritesMap() {
+    var parsed = loadJson(window.localStorage, FAVORITES_STORAGE_KEY, {});
+    return Array.isArray(parsed) ? {} : parsed;
+  }
+
+  function saveFavoritesMap(map) {
+    saveJson(window.localStorage, FAVORITES_STORAGE_KEY, map);
+  }
+
+  function loadItineraryList() {
+    var parsed = loadJson(window.sessionStorage, ITINERARY_STORAGE_KEY, []);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(function (item) {
+      return item && item.place_id && item.name && item.location &&
+        Number.isFinite(item.location.latitude) && Number.isFinite(item.location.longitude);
+    }).slice(0, MAX_ITINERARY_STOPS);
+  }
+
+  function saveItineraryList(list) {
+    saveJson(window.sessionStorage, ITINERARY_STORAGE_KEY, list);
   }
 
   var state = {
@@ -252,13 +328,20 @@
     results: [],
     selectedId: null,
     visited: loadVisitedMap(),
-    hiddenByVisited: 0
+    hiddenByVisited: 0,
+    favorites: loadFavoritesMap(),
+    favoritesOpen: false,
+    itinerary: loadItineraryList(),
+    itineraryRoute: null,
+    itineraryLoading: false
   };
 
   var locationRequest;
   var reverseRequest;
   var searchRequest;
   var detailRequest;
+  var itineraryRequest;
+  var shareTimer;
 
   var els = {
     form: document.getElementById("search-form"),
@@ -272,6 +355,12 @@
     visitTime: document.getElementById("visit-time"),
     query: document.getElementById("query-input"),
     suggestions: document.getElementById("suggestions"),
+    favoritesToggleBtn: document.getElementById("favorites-toggle-btn"),
+    favoritesToggleLabel: document.getElementById("favorites-toggle-label"),
+    favoritesPanel: document.getElementById("favorites-panel"),
+    shareBtn: document.getElementById("share-link-btn"),
+    shareLabel: document.getElementById("share-link-label"),
+    itineraryPanel: document.getElementById("itinerary-panel"),
     visitedBar: document.getElementById("visited-bar"),
     results: document.getElementById("results"),
     count: document.getElementById("result-count"),
@@ -433,6 +522,12 @@
     if (window.TourChat?.setLanguage) {
       window.TourChat.setLanguage(state.lang);
     }
+    updateFavoritesToggle();
+    if (!shareTimer) {
+      els.shareLabel.textContent = m.shareBtn;
+    }
+    renderFavorites();
+    renderItinerary();
   }
 
   function setLanguage(lang) {
@@ -440,6 +535,7 @@
     state.lang = lang;
     try { window.localStorage.setItem("ltg_lang", lang); } catch { /* ignore */ }
     applyStaticCopy();
+    syncUrlFromState();
     if (state.origin) {
       var label = state.origin.resolvedLabel || state.origin.area || (
         state.origin.source === "gps" ? msg().yourLocationLabel : msg().mapPointLabel
@@ -454,6 +550,400 @@
     } else {
       runSearch();
     }
+  }
+
+  /* ---------- shareable URL ---------- */
+
+  function syncUrlFromState() {
+    try {
+      var params = new URLSearchParams();
+      params.set("lang", state.lang);
+      params.set("cat", state.category);
+      params.set("hour", String(state.hour));
+      if (state.query) params.set("q", state.query);
+      if (state.origin && Number.isFinite(state.origin.latitude) && Number.isFinite(state.origin.longitude)) {
+        params.set("lat", state.origin.latitude.toFixed(5));
+        params.set("lon", state.origin.longitude.toFixed(5));
+        var label = state.origin.area || state.origin.resolvedLabel || state.origin.label;
+        if (label) params.set("area", label);
+      }
+      if (state.selectedId) params.set("place", state.selectedId);
+      var queryString = params.toString();
+      var nextUrl = window.location.pathname + (queryString ? "?" + queryString : "");
+      window.history.replaceState(null, "", nextUrl);
+    } catch {
+      // ignore history errors
+    }
+  }
+
+  function restoreStateFromUrl() {
+    var params = new URLSearchParams(window.location.search);
+    var urlLang = params.get("lang");
+    if (urlLang === "tr" || urlLang === "en") {
+      state.lang = urlLang;
+    }
+    var urlCat = params.get("cat");
+    if (urlCat === "eat" || urlCat === "shop" || urlCat === "visit") {
+      var radio = document.getElementById("cat-" + urlCat);
+      if (radio) radio.checked = true;
+      state.category = urlCat;
+    }
+    var urlHour = Number(params.get("hour"));
+    if (Number.isInteger(urlHour) && urlHour >= 0 && urlHour <= 23) {
+      els.hour.value = String(urlHour);
+      state.hour = urlHour;
+    }
+    var urlQuery = (params.get("q") || "").trim();
+    if (urlQuery) {
+      els.query.value = urlQuery;
+      state.query = urlQuery;
+    }
+    var urlPlace = (params.get("place") || "").trim();
+    if (urlPlace) {
+      state.selectedId = urlPlace;
+    }
+    var lat = Number(params.get("lat"));
+    var lon = Number(params.get("lon"));
+    if (params.has("lat") && params.has("lon") && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      var area = (params.get("area") || "").trim();
+      if (area) els.areaInput.value = area;
+      state.origin = {
+        latitude: lat,
+        longitude: lon,
+        source: area ? "area" : "shared",
+        label: area || (lat.toFixed(4) + ", " + lon.toFixed(4)),
+        area: area || undefined,
+        resolvedLabel: area || undefined
+      };
+    }
+  }
+
+  async function copyShareLink() {
+    syncUrlFromState();
+    var href = window.location.href;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(href);
+      } else {
+        var temp = document.createElement("textarea");
+        temp.value = href;
+        temp.setAttribute("readonly", "");
+        temp.style.position = "fixed";
+        temp.style.opacity = "0";
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        temp.remove();
+      }
+      els.shareLabel.textContent = msg().shareCopied;
+      clearTimeout(shareTimer);
+      shareTimer = setTimeout(function () {
+        shareTimer = null;
+        els.shareLabel.textContent = msg().shareBtn;
+      }, 2200);
+    } catch {
+      // ignore copy failure
+    }
+  }
+
+  /* ---------- favorites (localStorage) ---------- */
+
+  function favoriteList() {
+    return Object.values(state.favorites).sort(function (a, b) {
+      return (b.savedAt || 0) - (a.savedAt || 0);
+    });
+  }
+
+  function isFavorite(placeId) {
+    return Boolean(placeId && state.favorites[placeId]);
+  }
+
+  function updateFavoritesToggle() {
+    var count = Object.keys(state.favorites).length;
+    els.favoritesToggleLabel.textContent = msg().favoritesToggle(count);
+    els.favoritesToggleBtn.setAttribute("aria-expanded", String(state.favoritesOpen));
+    els.favoritesToggleBtn.classList.toggle("active", state.favoritesOpen);
+  }
+
+  function toggleFavorite(place) {
+    if (!place || !place.place_id) return;
+    if (isFavorite(place.place_id)) {
+      delete state.favorites[place.place_id];
+    } else {
+      state.favorites[place.place_id] = {
+        place_id: place.place_id,
+        name: place.name,
+        address: place.address || null,
+        location: place.location,
+        type: place.type || null,
+        rating: Number.isFinite(place.rating) ? place.rating : null,
+        category: place.category || state.category,
+        distance_meters: Number.isFinite(place.distance_meters) ? place.distance_meters : null,
+        open_at: place.open_at ?? null,
+        savedAt: Date.now()
+      };
+    }
+    saveFavoritesMap(state.favorites);
+    updateFavoritesToggle();
+    renderFavorites();
+    renderList();
+    var favBtn = document.getElementById("d-fav-button");
+    if (favBtn && state.selectedId === place.place_id) {
+      var saved = isFavorite(place.place_id);
+      favBtn.textContent = saved ? "★ " + msg().favoriteSaved : "☆ " + msg().favoriteAdd;
+      favBtn.classList.toggle("btn-fav-active", saved);
+    }
+  }
+
+  function openSavedOrRoutePlace(place) {
+    if (!place || !place.place_id) return;
+    if (isVisited(place.place_id)) {
+      delete state.visited[place.place_id];
+      saveVisitedMap(state.visited);
+    }
+    var idx = state.results.findIndex(function (p) { return p.place_id === place.place_id; });
+    if (idx === -1) {
+      state.results = [place].concat(state.results);
+    }
+    state.selectedId = place.place_id;
+    syncUrlFromState();
+    renderList();
+    renderDetail();
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    els.detail.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+
+  function renderFavorites() {
+    updateFavoritesToggle();
+    if (!state.favoritesOpen) {
+      els.favoritesPanel.hidden = true;
+      return;
+    }
+    els.favoritesPanel.hidden = false;
+    var items = favoriteList();
+    var m = msg();
+    if (!items.length) {
+      els.favoritesPanel.innerHTML =
+        '<div class="subpanel-head"><h2 class="panel-title">' + esc(m.favoritesTitle) + "</h2></div>" +
+        '<p class="subpanel-empty">' + esc(m.favoritesEmpty) + "</p>";
+      return;
+    }
+    var cards = items.map(function (fav) {
+      var inRoute = itineraryIndex(fav.place_id) !== -1;
+      return (
+        '<div class="fav-card" data-id="' + esc(fav.place_id) + '">' +
+        '<button type="button" class="fav-open">' +
+        '<span class="fav-name">' + esc(fav.name) + "</span>" +
+        '<span class="fav-meta">' + esc(fav.type || m.categories[fav.category] || "") +
+        (Number.isFinite(fav.rating) ? " · ★ " + fav.rating.toFixed(1) : "") + "</span>" +
+        "</button>" +
+        '<div class="fav-card-actions">' +
+        '<button type="button" class="fav-mini-btn fav-route-btn" title="' + esc(m.routeAdd) + '">' +
+        (inRoute ? "✓" : "+") + "</button>" +
+        '<button type="button" class="fav-mini-btn fav-remove-btn" title="' + esc(m.favoriteRemove) + '">✕</button>' +
+        "</div>" +
+        "</div>"
+      );
+    }).join("");
+    els.favoritesPanel.innerHTML =
+      '<div class="subpanel-head"><h2 class="panel-title">' + esc(m.favoritesTitle) + "</h2>" +
+      '<span class="count-pill">' + items.length + "</span></div>" +
+      '<div class="fav-grid">' + cards + "</div>";
+  }
+
+  /* ---------- multi-stop itinerary ---------- */
+
+  function itineraryIndex(placeId) {
+    return state.itinerary.findIndex(function (stop) { return stop.place_id === placeId; });
+  }
+
+  function multiStopDirectionsUrl(origin, stops) {
+    if (!stops.length) return "https://www.google.com/maps/";
+    var url = new URL("https://www.google.com/maps/dir/");
+    var params = { api: "1", travelmode: "walking" };
+    var points = [];
+    if (origin && Number.isFinite(origin.latitude) && Number.isFinite(origin.longitude)) {
+      points.push(origin);
+    }
+    stops.forEach(function (stop) { points.push(stop.location); });
+    if (points.length === 1) {
+      params.destination = points[0].latitude + "," + points[0].longitude;
+    } else {
+      params.origin = points[0].latitude + "," + points[0].longitude;
+      var last = points[points.length - 1];
+      params.destination = last.latitude + "," + last.longitude;
+      if (points.length > 2) {
+        params.waypoints = points.slice(1, -1).map(function (pt) {
+          return pt.latitude + "," + pt.longitude;
+        }).join("|");
+      }
+    }
+    url.search = new URLSearchParams(params);
+    return url.href;
+  }
+
+  async function refreshItineraryRoute() {
+    itineraryRequest?.abort();
+    var waypoints = [];
+    if (state.origin && Number.isFinite(state.origin.latitude) && Number.isFinite(state.origin.longitude)) {
+      waypoints.push(state.origin);
+    }
+    state.itinerary.forEach(function (stop) { waypoints.push(stop.location); });
+
+    if (waypoints.length < 2) {
+      state.itineraryRoute = null;
+      state.itineraryLoading = false;
+      renderItinerary();
+      return;
+    }
+
+    var req = new AbortController();
+    itineraryRequest = req;
+    state.itineraryLoading = true;
+    renderItinerary();
+
+    try {
+      var data = await Data.getItineraryRoute(waypoints, req.signal);
+      if (req.signal.aborted) return;
+      state.itineraryRoute = data;
+    } catch {
+      if (req.signal.aborted) return;
+      state.itineraryRoute = null;
+    } finally {
+      if (!req.signal.aborted) {
+        state.itineraryLoading = false;
+        renderItinerary();
+      }
+    }
+  }
+
+  function syncItineraryButton(placeId) {
+    var btn = document.getElementById("d-itinerary-button");
+    if (!btn || state.selectedId !== placeId) return;
+    var idx = itineraryIndex(placeId);
+    btn.textContent = idx !== -1 ? msg().routeInList(idx + 1) : msg().routeAdd;
+    btn.classList.toggle("btn-route-active", idx !== -1);
+  }
+
+  function toggleItineraryStop(place) {
+    if (!place || !place.place_id || !place.location) return;
+    var idx = itineraryIndex(place.place_id);
+    if (idx !== -1) {
+      state.itinerary.splice(idx, 1);
+    } else {
+      if (state.itinerary.length >= MAX_ITINERARY_STOPS) {
+        setStatus(msg().routeFull, "warn");
+        return;
+      }
+      state.itinerary.push({
+        place_id: place.place_id,
+        name: place.name,
+        address: place.address || null,
+        location: place.location,
+        type: place.type || null,
+        rating: Number.isFinite(place.rating) ? place.rating : null,
+        category: place.category || state.category,
+        distance_meters: Number.isFinite(place.distance_meters) ? place.distance_meters : null,
+        open_at: place.open_at ?? null
+      });
+    }
+    saveItineraryList(state.itinerary);
+    syncItineraryButton(place.place_id);
+    renderFavorites();
+    refreshItineraryRoute();
+  }
+
+  function moveItineraryStop(index, delta) {
+    var target = index + delta;
+    if (target < 0 || target >= state.itinerary.length) return;
+    var item = state.itinerary.splice(index, 1)[0];
+    state.itinerary.splice(target, 0, item);
+    saveItineraryList(state.itinerary);
+    if (state.selectedId) syncItineraryButton(state.selectedId);
+    refreshItineraryRoute();
+  }
+
+  function clearItinerary() {
+    itineraryRequest?.abort();
+    state.itinerary = [];
+    state.itineraryRoute = null;
+    state.itineraryLoading = false;
+    saveItineraryList(state.itinerary);
+    if (state.selectedId) syncItineraryButton(state.selectedId);
+    renderFavorites();
+    renderItinerary();
+  }
+
+  function renderItinerary() {
+    if (!state.itinerary.length) {
+      els.itineraryPanel.hidden = true;
+      els.itineraryPanel.innerHTML = "";
+      return;
+    }
+    els.itineraryPanel.hidden = false;
+    var m = msg();
+    var hasOrigin = Boolean(state.origin);
+    var legs = state.itineraryRoute?.legs || [];
+    var totalSummary = "";
+    if (state.itineraryLoading) {
+      totalSummary = '<span class="itinerary-summary">' + esc(m.itineraryCalculating) + "</span>";
+    } else if (state.itineraryRoute) {
+      totalSummary = '<span class="itinerary-summary ok">' +
+        esc(m.itineraryTotal(
+          Math.round(state.itineraryRoute.total_duration_minutes),
+          formatDistance(state.itineraryRoute.total_distance_meters)
+        )) + "</span>";
+    } else if ((hasOrigin ? 1 : 0) + state.itinerary.length < 2) {
+      totalSummary = '<span class="itinerary-summary">' + esc(m.itineraryAddMoreHint) + "</span>";
+    } else {
+      totalSummary = '<span class="itinerary-summary">' + esc(m.itineraryRouteUnavailable) + "</span>";
+    }
+
+    var rows = "";
+    if (hasOrigin) {
+      var originName = state.origin.resolvedLabel || state.origin.label || m.itineraryStartLabel;
+      rows +=
+        '<li class="itinerary-stop origin-stop">' +
+        '<span class="stop-badge origin">●</span>' +
+        '<span class="stop-title">' + esc(m.itineraryStartLabel) + ": " + esc(originName) + "</span>" +
+        "</li>";
+    }
+
+    state.itinerary.forEach(function (stop, i) {
+      var legIndex = hasOrigin ? i : i - 1;
+      if (legIndex >= 0 && legs[legIndex]) {
+        var leg = legs[legIndex];
+        rows +=
+          '<li class="itinerary-leg" aria-hidden="true">↓ ' +
+          Math.round(leg.duration_minutes) + " " + esc(m.minUnit) + " · " +
+          formatDistance(leg.distance_meters) +
+          "</li>";
+      }
+      rows +=
+        '<li class="itinerary-stop" data-index="' + i + '" data-id="' + esc(stop.place_id) + '">' +
+        '<span class="stop-badge cat-' + esc(stop.category || state.category) + '">' + (i + 1) + "</span>" +
+        '<button type="button" class="stop-open">' +
+        '<span class="stop-title">' + esc(stop.name) + "</span>" +
+        (stop.type ? '<span class="stop-sub">' + esc(stop.type) + "</span>" : "") +
+        "</button>" +
+        '<div class="stop-controls">' +
+        '<button type="button" class="fav-mini-btn stop-up" title="' + esc(m.itineraryMoveUp) + '"' + (i === 0 ? " disabled" : "") + ">↑</button>" +
+        '<button type="button" class="fav-mini-btn stop-down" title="' + esc(m.itineraryMoveDown) + '"' + (i === state.itinerary.length - 1 ? " disabled" : "") + ">↓</button>" +
+        '<button type="button" class="fav-mini-btn stop-remove" title="' + esc(m.favoriteRemove) + '">✕</button>' +
+        "</div>" +
+        "</li>";
+    });
+
+    var mapsHref = multiStopDirectionsUrl(state.origin, state.itinerary);
+    els.itineraryPanel.innerHTML =
+      '<div class="subpanel-head">' +
+      '<div><h2 class="panel-title">' + esc(m.itineraryTitle) + "</h2>" + totalSummary + "</div>" +
+      '<div class="itinerary-head-actions">' +
+      '<a class="btn btn-sm btn-accent" href="' + esc(mapsHref) + '" target="_blank" rel="noopener">' + esc(m.itineraryOpenMaps) + "</a>" +
+      '<button type="button" id="itinerary-clear-btn" class="btn btn-sm btn-outline-dark">' + esc(m.itineraryClear) + "</button>" +
+      "</div>" +
+      "</div>" +
+      '<ol class="itinerary-stops">' + rows + "</ol>";
   }
 
   /* ---------- setup ---------- */
@@ -495,6 +985,8 @@
       origin.resolvedLabel = label;
       origin.label = label;
       setStatus(msg().searchingAround(label), "ok");
+      syncUrlFromState();
+      if (state.itinerary.length) renderItinerary();
     });
   }
 
@@ -506,6 +998,8 @@
       enrichOriginLabel(origin);
     }
     readForm();
+    syncUrlFromState();
+    if (state.itinerary.length) refreshItineraryRoute();
     runSearch();
   }
 
@@ -682,11 +1176,12 @@
     state.results.forEach(function (p, i) {
       var selected = p.place_id === state.selectedId;
       var itemCategory = p.category || state.category;
+      var savedMark = isFavorite(p.place_id) ? ' <span class="fav-inline-star" aria-label="Saved">★</span>' : "";
       html +=
         '<button type="button" class="place-item cat-' + esc(itemCategory) + (selected ? " selected" : "") +
         '" data-id="' + esc(p.place_id) + '" aria-pressed="' + selected + '">' +
         '<span class="rank">' + (i + 1) + "</span>" +
-        '<span><span class="place-name">' + esc(p.name) + "</span>" +
+        '<span><span class="place-name">' + esc(p.name) + savedMark + "</span>" +
         '<span class="place-meta">' + esc(p.type || msg().categories[itemCategory] || msg().categories[state.category]) + "</span></span>" +
         '<span class="place-side"><span class="place-dist">' + formatDistance(p.distance_meters) + "</span>" +
         '<span class="place-rate">' + ratingText(p.rating) + "</span></span>" +
@@ -698,12 +1193,14 @@
   async function runSearch() {
     renderSuggestions();
     updateVisitTime();
+    syncUrlFromState();
     searchRequest?.abort();
     detailRequest?.abort();
     state.results = [];
     state.hiddenByVisited = 0;
     if (!state.origin) {
       state.selectedId = null;
+      syncUrlFromState();
       renderList();
       renderDetail();
       return;
@@ -723,6 +1220,7 @@
       state.results = filtered;
       var stillThere = filtered.some(function (p) { return p.place_id === state.selectedId; });
       if (!stillThere) { state.selectedId = filtered[0]?.place_id || null; }
+      syncUrlFromState();
       renderList();
       renderDetail();
     } catch (error) {
@@ -842,12 +1340,22 @@
       '<section class="visit-tip" aria-label="Gemini visit tip">' +
       '<div class="detail-actions">' +
       '<a id="d-directions-link" class="' + dirBtnClass + '" href="' + esc(dirHref) + '" target="_blank" rel="noopener">' + esc(m.directionsBtn) + "</a>" +
+      '<button id="d-itinerary-button" class="btn btn-outline-dark' + (itineraryIndex(place.place_id) !== -1 ? " btn-route-active" : "") + '" type="button">' +
+      esc(itineraryIndex(place.place_id) !== -1 ? m.routeInList(itineraryIndex(place.place_id) + 1) : m.routeAdd) + "</button>" +
+      '<button id="d-fav-button" class="btn btn-outline-dark' + (isFavorite(place.place_id) ? " btn-fav-active" : "") + '" type="button">' +
+      esc(isFavorite(place.place_id) ? "★ " + m.favoriteSaved : "☆ " + m.favoriteAdd) + "</button>" +
       '<button id="d-tip-button" class="btn btn-outline-dark" type="button" disabled>' + esc(m.geminiBtn) + "</button>" +
       '<button id="d-visited-button" class="btn btn-outline-dark btn-visited" type="button">' + esc(m.visitedBtn) + "</button>" +
       "</div>" +
       '<p class="visit-tip-output" id="d-tip-output" role="status" hidden></p></section>' +
       "</div>";
 
+    document.getElementById("d-itinerary-button")?.addEventListener("click", function () {
+      toggleItineraryStop(place);
+    });
+    document.getElementById("d-fav-button")?.addEventListener("click", function () {
+      toggleFavorite(place);
+    });
     var visitedBtn = document.getElementById("d-visited-button");
     visitedBtn?.addEventListener("click", function () {
       markPlaceVisited(place);
@@ -994,6 +1502,59 @@
     els.detail.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   }
 
+  els.favoritesToggleBtn.addEventListener("click", function () {
+    state.favoritesOpen = !state.favoritesOpen;
+    renderFavorites();
+  });
+
+  els.shareBtn.addEventListener("click", copyShareLink);
+
+  els.favoritesPanel.addEventListener("click", function (e) {
+    var card = e.target.closest(".fav-card");
+    if (!card) return;
+    var id = card.getAttribute("data-id");
+    var fav = state.favorites[id];
+    if (!fav) return;
+    if (e.target.closest(".fav-remove-btn")) {
+      toggleFavorite(fav);
+      return;
+    }
+    if (e.target.closest(".fav-route-btn")) {
+      toggleItineraryStop(fav);
+      return;
+    }
+    if (e.target.closest(".fav-open")) {
+      openSavedOrRoutePlace(fav);
+    }
+  });
+
+  els.itineraryPanel.addEventListener("click", function (e) {
+    if (e.target.closest("#itinerary-clear-btn")) {
+      clearItinerary();
+      return;
+    }
+    var stopRow = e.target.closest(".itinerary-stop[data-index]");
+    if (!stopRow) return;
+    var idx = Number(stopRow.getAttribute("data-index"));
+    var stop = state.itinerary[idx];
+    if (!stop) return;
+    if (e.target.closest(".stop-up")) {
+      moveItineraryStop(idx, -1);
+      return;
+    }
+    if (e.target.closest(".stop-down")) {
+      moveItineraryStop(idx, 1);
+      return;
+    }
+    if (e.target.closest(".stop-remove")) {
+      toggleItineraryStop(stop);
+      return;
+    }
+    if (e.target.closest(".stop-open")) {
+      openSavedOrRoutePlace(stop);
+    }
+  });
+
   els.visitedBar.addEventListener("click", function (e) {
     if (e.target.closest("#visited-reset-btn")) {
       resetVisitedPlaces();
@@ -1013,6 +1574,7 @@
     item.classList.add("selected");
     item.setAttribute("aria-pressed", "true");
     state.selectedId = item.getAttribute("data-id");
+    syncUrlFromState();
     renderDetail();
     scrollDetailIntoViewOnMobile();
   });
@@ -1083,6 +1645,7 @@
         state.results[existingIndex] = place;
       }
       state.selectedId = place.place_id;
+      syncUrlFromState();
       renderList();
       await renderDetail({ fromChat: true, focusDirections: Boolean(opts.focusDirections) });
       if (!opts.focusDirections) {
@@ -1099,7 +1662,14 @@
   /* ---------- start ---------- */
 
   setupHours();
+  restoreStateFromUrl();
   applyStaticCopy();
   readForm();
+  if (state.origin) {
+    setStatus(msg().searchingAround(state.origin.label), "ok");
+  }
+  if (state.itinerary.length) {
+    refreshItineraryRoute();
+  }
   runSearch();
 })();
