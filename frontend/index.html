@@ -97,19 +97,54 @@
                 </div>
               </div>
 
-              <div class="col-md-4">
-                <label class="field-label" id="hour-label" for="hour-select">At what time?</label>
-                <select id="hour-select" class="form-select" aria-describedby="visit-time"></select>
+              <div class="col-md-5">
+                <label class="field-label" id="hour-label" for="date-select">When?</label>
+                <div class="row g-2">
+                  <div class="col-7">
+                    <select id="date-select" class="form-select" aria-label="Day" aria-describedby="visit-time"></select>
+                  </div>
+                  <div class="col-5">
+                    <select id="hour-select" class="form-select" aria-label="Hour" aria-describedby="visit-time"></select>
+                  </div>
+                </div>
                 <p id="visit-time" class="form-text mb-0"></p>
               </div>
 
-              <div class="col-md-8">
+              <div class="col-md-7">
                 <label class="field-label" id="query-label" for="query-input">Looking for something specific?</label>
                 <div class="input-group">
                   <input id="query-input" class="form-control" type="search"
                          placeholder="Cafe, bookstore, museum..." autocomplete="off">
                   <button class="btn btn-accent" id="search-btn" type="submit">Search</button>
                 </div>
+              </div>
+
+              <div class="col-sm-4">
+                <label class="field-label" id="radius-label" for="radius-select">Search radius</label>
+                <select id="radius-select" class="form-select">
+                  <option value="1000">1 km</option>
+                  <option value="2000">2 km</option>
+                  <option value="4000">4 km</option>
+                  <option value="6000" selected>6 km</option>
+                  <option value="10000">10 km</option>
+                </select>
+              </div>
+
+              <div class="col-sm-4">
+                <label class="field-label" id="sort-label" for="sort-select">Sort by</label>
+                <select id="sort-select" class="form-select">
+                  <option value="distance" selected>Closest</option>
+                  <option value="rating">Top rated</option>
+                </select>
+              </div>
+
+              <div class="col-sm-4">
+                <label class="field-label" id="mode-label" for="mode-select">Getting there</label>
+                <select id="mode-select" class="form-select">
+                  <option value="walk" selected>Walk</option>
+                  <option value="bicycle">Bike</option>
+                  <option value="drive">Drive</option>
+                </select>
               </div>
 
               <div class="col-12">
@@ -126,7 +161,7 @@
     <section id="favorites-panel" class="panel favorites-panel" aria-label="Saved places" hidden></section>
 
     <!-- Multi-stop mini itinerary panel -->
-    <section id="itinerary-panel" class="panel itinerary-panel" aria-label="Mini walking route" hidden></section>
+    <section id="itinerary-panel" class="panel itinerary-panel" aria-label="Mini route" hidden></section>
 
     <!-- Results and details -->
     <section class="row g-4 results-row" aria-label="Results">
@@ -195,7 +230,7 @@
 
   <footer class="site-footer">
     <div class="container-xl" id="footer-attribution">
-      Geocoding and walking routes powered by <a href="https://www.geoapify.com/">Geoapify</a> and
+      Geocoding and routes powered by <a href="https://www.geoapify.com/">Geoapify</a> and
       <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.
       Forecast data by <a href="https://open-meteo.com/">Open-Meteo</a>.
     </div>

@@ -19,8 +19,10 @@ EARTH_RADIUS_METERS = 6_371_000
 SEARCH_RADIUS_METERS = 6_000
 
 
-def _search_rectangle(latitude: float, longitude: float) -> dict:
-    angular_radius = SEARCH_RADIUS_METERS / EARTH_RADIUS_METERS
+def _search_rectangle(
+    latitude: float, longitude: float, radius_meters: float = SEARCH_RADIUS_METERS
+) -> dict:
+    angular_radius = radius_meters / EARTH_RADIUS_METERS
     latitude_delta = degrees(angular_radius)
     if abs(latitude) + latitude_delta >= 90:
         west, east = -180, 180
@@ -47,7 +49,11 @@ def _locale(language: str = "tr") -> dict[str, str]:
 
 
 def search_places(
-    query: str, *, origin: dict[str, float] | None = None, language: str = "tr"
+    query: str,
+    *,
+    origin: dict[str, float] | None = None,
+    language: str = "tr",
+    radius_meters: int = SEARCH_RADIUS_METERS,
 ) -> list[dict]:
     """Türkiye'deki eşleşmeleri, konum verilirse en yakın olanlardan başlayarak döndür."""
     fields = SEARCH_FIELDS
@@ -56,7 +62,7 @@ def search_places(
         fields += NEARBY_FIELDS
         payload.update(
             textQuery=query,
-            locationRestriction={"rectangle": _search_rectangle(**origin)},
+            locationRestriction={"rectangle": _search_rectangle(**origin, radius_meters=radius_meters)},
             rankPreference="DISTANCE",
         )
 
@@ -70,11 +76,15 @@ def search_places(
         },
         payload=payload,
     )
-    return _results(data, origin)
+    return _results(data, origin, radius_meters)
 
 
 def search_nearby(
-    origin: dict[str, float], included_types: list[str], *, language: str = "tr"
+    origin: dict[str, float],
+    included_types: list[str],
+    *,
+    language: str = "tr",
+    radius_meters: int = SEARCH_RADIUS_METERS,
 ) -> list[dict]:
     """Verilen türlerdeki yakın mekânları en yakından başlayarak döndür."""
     data = request_json(
@@ -90,15 +100,17 @@ def search_nearby(
             "maxResultCount": 20,
             "rankPreference": "DISTANCE",
             "locationRestriction": {
-                "circle": {"center": origin, "radius": SEARCH_RADIUS_METERS},
+                "circle": {"center": origin, "radius": radius_meters},
             },
             **_locale(language),
         },
     )
-    return _results(data, origin)
+    return _results(data, origin, radius_meters)
 
 
-def _results(data: dict, origin: dict[str, float] | None) -> list[dict]:
+def _results(
+    data: dict, origin: dict[str, float] | None, radius_meters: int = SEARCH_RADIUS_METERS
+) -> list[dict]:
     results = []
     for place in data.get("places", []):
         # regionCode yanıtı yerelleştirir. Ülkeyi adres bileşeninden doğrula.
@@ -117,7 +129,7 @@ def _results(data: dict, origin: dict[str, float] | None) -> list[dict]:
         }
         if origin is not None:
             distance = _distance_meters(origin, coordinates)
-            if distance > SEARCH_RADIUS_METERS:
+            if distance > radius_meters:
                 continue
             result.update(
                 distance_meters=round(distance),

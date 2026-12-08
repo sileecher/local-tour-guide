@@ -56,7 +56,7 @@ class APITests(unittest.TestCase):
             "address": "Sultanahmet, Fatih/İstanbul", "location": SULTANAHMET,
             "distance_meters": 23, "type": "Cami", "rating": 4.7, "open_at": None,
         }])
-        search.assert_called_once_with("İstanbul camileri", origin=SULTANAHMET)
+        search.assert_called_once_with("İstanbul camileri", origin=SULTANAHMET, radius_meters=6000)
 
     def test_places_filters_category_and_hours_across_the_week_boundary(self):
         overnight = {"periods": [{
@@ -106,10 +106,84 @@ class APITests(unittest.TestCase):
         text_search.assert_not_called()
         origin, included_types = nearby.call_args.args
         self.assertEqual(origin, SULTANAHMET)
-        self.assertEqual(nearby.call_args.kwargs, {"language": "en"})
+        self.assertEqual(nearby.call_args.kwargs, {"language": "en", "radius_meters": 6000})
         self.assertIn("museum", included_types)
         self.assertLessEqual(len(included_types), 50)
         self.assertTrue({"place_of_worship", "amphitheater"}.isdisjoint(included_types))
+
+    def test_places_sort_by_rating_puts_unrated_last_and_breaks_ties_by_distance(self):
+        nearby = self.mock("google_places.search_nearby", return_value=[
+            {**PLACE, "place_id": "unrated", "distance_meters": 50, "rating": None},
+            {**PLACE, "place_id": "good", "distance_meters": 100, "rating": 4.2},
+            {**PLACE, "place_id": "best-near", "distance_meters": 300, "rating": 4.8},
+            {**PLACE, "place_id": "best-far", "distance_meters": 900, "rating": 4.8},
+        ])
+        params = {**ORIGIN, "category": "visit", "radius_meters": 2000}
+        response = self.client.get("/api/places", params={**params, "sort": "rating"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [place["place_id"] for place in response.json()],
+            ["best-near", "best-far", "good", "unrated"],
+        )
+        self.assertEqual(nearby.call_args.kwargs["radius_meters"], 2000)
+
+        response = self.client.get("/api/places", params=params)
+        self.assertEqual(
+            [place["place_id"] for place in response.json()],
+            ["unrated", "good", "best-near", "best-far"],
+        )
+
+    def test_places_forwards_radius_to_text_search(self):
+        search = self.mock("google_places.search_places", return_value=[])
+        response = self.client.get("/api/places", params={"q": "müze", **ORIGIN, "radius_meters": 500})
+        self.assertEqual(response.status_code, 200)
+        search.assert_called_once_with("müze", origin=SULTANAHMET, radius_meters=500)
+
+    def test_places_rejects_invalid_radius_and_sort(self):
+        nearby = self.mock("google_places.search_nearby")
+        for params in (
+            {"radius_meters": 499}, {"radius_meters": 10001}, {"radius_meters": "far"},
+            {"sort": "name"},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(
+                    "/api/places", params={**ORIGIN, "category": "eat", **params},
+                )
+                self.assertEqual(response.status_code, 422)
+        nearby.assert_not_called()
+
+    def test_routes_forward_the_travel_mode(self):
+        walking_route = {"distance_meters": 1800, "duration_minutes": 6.0}
+        get_route = self.mock("geoapify.get_walking_route", return_value=walking_route)
+        multi = self.mock("geoapify.get_multi_stop_walking_route", return_value={
+            "total_distance_meters": 1800, "total_duration_minutes": 6.0, "legs": [],
+        })
+        route_params = {
+            "origin_lat": 41.0055, "origin_lon": 28.9768,
+            "destination_lat": 41.0092, "destination_lon": 28.9749,
+        }
+        waypoints = [SULTANAHMET, {"latitude": 41.0092, "longitude": 28.9749}]
+        for mode in ("bicycle", "drive"):
+            with self.subTest(mode=mode):
+                response = self.client.get("/api/route", params={**route_params, "mode": mode})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(get_route.call_args.kwargs, {"mode": mode})
+                response = self.client.post(
+                    "/api/itinerary-route", json={"waypoints": waypoints, "mode": mode},
+                )
+                self.assertEqual(response.status_code, 200)
+                multi.assert_called_with(waypoints, mode=mode)
+
+        get_route.reset_mock()
+        multi.reset_mock()
+        self.assertEqual(
+            self.client.get("/api/route", params={**route_params, "mode": "fly"}).status_code, 422,
+        )
+        self.assertEqual(self.client.post(
+            "/api/itinerary-route", json={"waypoints": waypoints, "mode": "fly"},
+        ).status_code, 422)
+        get_route.assert_not_called()
+        multi.assert_not_called()
 
     def test_places_needs_a_name_or_category(self):
         nearby = self.mock("google_places.search_nearby")
@@ -157,7 +231,7 @@ class APITests(unittest.TestCase):
         search = self.mock("google_places.search_places", return_value=[])
         details = self.mock("google_places.get_place_details", return_value={"rating": None, "user_rating_count": None, "opening_hours": None, "reviews": []})
         self.assertEqual(self.client.get("/api/places", params={"q": "cafe", **ORIGIN, "lang": "en"}).status_code, 200)
-        search.assert_called_once_with("cafe", origin=SULTANAHMET, language="en")
+        search.assert_called_once_with("cafe", origin=SULTANAHMET, language="en", radius_meters=6000)
         self.assertEqual(self.client.get("/api/places/place-123", params={"lang": "en"}).status_code, 200)
         details.assert_called_once_with("place-123", language="en")
 
@@ -183,7 +257,7 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), walking_route)
         get_route.assert_called_once_with(
-            SULTANAHMET, {"latitude": 41.0092, "longitude": 28.9749},
+            SULTANAHMET, {"latitude": 41.0092, "longitude": 28.9749}, mode="walk",
         )
 
     def test_missing_route_returns_404(self):
@@ -193,7 +267,7 @@ class APITests(unittest.TestCase):
             "destination_lat": 41.0092, "destination_lon": 28.9749,
         })
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json(), {"detail": "Yürüyüş rotası bulunamadı."})
+        self.assertEqual(response.json(), {"detail": "Rota bulunamadı."})
 
     def test_weather_returns_hourly_forecast(self):
         rows = [{
@@ -451,7 +525,7 @@ class APITests(unittest.TestCase):
         response = self.client.post("/api/itinerary-route", json={"waypoints": waypoints})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), expected)
-        multi.assert_called_once_with(waypoints)
+        multi.assert_called_once_with(waypoints, mode="walk")
 
     def test_itinerary_route_validates_waypoint_count(self):
         multi = self.mock("geoapify.get_multi_stop_walking_route")
