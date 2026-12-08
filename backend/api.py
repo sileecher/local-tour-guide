@@ -33,6 +33,9 @@ Latitude = Annotated[float, Query(ge=-90, le=90)]
 Longitude = Annotated[float, Query(ge=-180, le=180)]
 Category = Literal["eat", "shop", "visit"]
 Language = Literal["tr", "en"]
+SearchRadius = Annotated[int, Query(ge=500, le=10_000)]
+SortOrder = Literal["distance", "rating"]
+TravelMode = Literal["walk", "bicycle", "drive"]
 CATEGORY_TYPES = {
     "eat": {
         "food", "restaurant", "cafe", "coffee_shop", "coffee_roastery", "tea_house", "bakery",
@@ -91,6 +94,7 @@ class ItineraryWaypoint(BaseModel):
 
 class ItineraryRouteRequest(BaseModel):
     waypoints: list[ItineraryWaypoint] = Field(min_length=2, max_length=8)
+    mode: TravelMode = "walk"
 
 
 class ChatMessage(BaseModel):
@@ -262,8 +266,10 @@ def places(
     category: Category | None = None,
     at: datetime | None = None,
     lang: Language = "tr",
+    radius_meters: SearchRadius = google_places.SEARCH_RADIUS_METERS,
+    sort: SortOrder = "distance",
 ) -> list[dict]:
-    """Eşleşen yakın mekânları mesafeye göre sırala."""
+    """Eşleşen yakın mekânları mesafeye veya puana göre sırala."""
     if at is not None and at.tzinfo is not None:
         raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
     if q is None and category is None:
@@ -271,11 +277,15 @@ def places(
 
     origin = {"latitude": lat, "longitude": lon}
     if q is None:
-        matches = google_places.search_nearby(origin, NEARBY_TYPES[category], language=lang)
+        matches = google_places.search_nearby(
+            origin, NEARBY_TYPES[category], language=lang, radius_meters=radius_meters,
+        )
     elif lang == "tr":
-        matches = google_places.search_places(q.strip(), origin=origin)
+        matches = google_places.search_places(q.strip(), origin=origin, radius_meters=radius_meters)
     else:
-        matches = google_places.search_places(q.strip(), origin=origin, language=lang)
+        matches = google_places.search_places(
+            q.strip(), origin=origin, language=lang, radius_meters=radius_meters,
+        )
     results = []
     for place in matches:
         if category is not None and CATEGORY_TYPES[category].isdisjoint(place["types"]):
@@ -294,6 +304,11 @@ def places(
                 "rating": place["rating"],
                 "open_at": is_open,
             })
+    if sort == "rating":
+        # Puansız mekânlar sona; eşit puanda yakın olan önce gelir.
+        results.sort(key=lambda place: (
+            place["rating"] is None, -(place["rating"] or 0), place["distance_meters"],
+        ))
     return results
 
 
@@ -342,25 +357,27 @@ def route(
     origin_lon: Longitude,
     destination_lat: Latitude,
     destination_lon: Longitude,
+    mode: TravelMode = "walk",
 ) -> dict:
-    """İki nokta arasındaki yürüyüş rotasını döndür."""
+    """İki nokta arasındaki yürüyüş, bisiklet veya araç rotasını döndür."""
     walking_route = geoapify.get_walking_route(
         {"latitude": origin_lat, "longitude": origin_lon},
         {"latitude": destination_lat, "longitude": destination_lon},
+        mode=mode,
     )
     if walking_route is None:
-        raise HTTPException(status_code=404, detail="Yürüyüş rotası bulunamadı.")
+        raise HTTPException(status_code=404, detail="Rota bulunamadı.")
     return walking_route
 
 
 @app.post("/api/itinerary-route")
 def itinerary_route(body: ItineraryRouteRequest) -> dict:
-    """Çok duraklı yürüyüş rotasının toplam süresini, mesafesini ve etaplarını döndür."""
+    """Çok duraklı rotanın toplam süresini, mesafesini ve etaplarını döndür."""
     walking_route = geoapify.get_multi_stop_walking_route(
-        [point.model_dump() for point in body.waypoints]
+        [point.model_dump() for point in body.waypoints], mode=body.mode,
     )
     if walking_route is None:
-        raise HTTPException(status_code=404, detail="Yürüyüş rotası bulunamadı.")
+        raise HTTPException(status_code=404, detail="Rota bulunamadı.")
     return walking_route
 
 

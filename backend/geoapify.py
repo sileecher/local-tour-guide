@@ -59,9 +59,9 @@ def reverse_geocode(latitude: float, longitude: float, *, language: str = "tr") 
 
 
 def get_walking_route(
-    origin: dict[str, float], destination: dict[str, float]
+    origin: dict[str, float], destination: dict[str, float], *, mode: str = "walk"
 ) -> dict[str, float] | None:
-    """Yürüyüş rotasının mesafesini metre, tahmini süresini dakika olarak döndür."""
+    """Rotanın mesafesini metre, tahmini süresini dakika olarak döndür (walk, bicycle, drive)."""
     api_key = require_env(SERVICE, "GEOAPIFY_API_KEY")
     waypoints = "|".join(
         f"{point['latitude']},{point['longitude']}" for point in (origin, destination)
@@ -71,7 +71,7 @@ def get_walking_route(
         HOST,
         "/v1/routing",
         params={
-            "waypoints": waypoints, "mode": "walk", "units": "metric", "apiKey": api_key,
+            "waypoints": waypoints, "mode": mode, "units": "metric", "apiKey": api_key,
         },
     )
     routes = data.get("features", [])
@@ -81,8 +81,10 @@ def get_walking_route(
     return {"distance_meters": route["distance"], "duration_minutes": route["time"] / 60}
 
 
-def get_multi_stop_walking_route(waypoints: list[dict[str, float]]) -> dict | None:
-    """Birden fazla durak için toplam yürüyüş mesafesini, süresini ve etap detaylarını döndür."""
+def get_multi_stop_walking_route(
+    waypoints: list[dict[str, float]], *, mode: str = "walk"
+) -> dict | None:
+    """Birden fazla durak için toplam mesafeyi, süreyi ve etap detaylarını döndür."""
     if len(waypoints) < 2:
         return None
     api_key = require_env(SERVICE, "GEOAPIFY_API_KEY")
@@ -94,7 +96,7 @@ def get_multi_stop_walking_route(waypoints: list[dict[str, float]]) -> dict | No
         HOST,
         "/v1/routing",
         params={
-            "waypoints": encoded, "mode": "walk", "units": "metric", "apiKey": api_key,
+            "waypoints": encoded, "mode": mode, "units": "metric", "apiKey": api_key,
         },
     )
     routes = data.get("features", [])

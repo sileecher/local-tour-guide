@@ -118,6 +118,29 @@ class IntegrationTests(unittest.TestCase):
         })
         self.assertIn("places.regularOpeningHours.periods", kwargs["headers"]["X-Goog-FieldMask"])
 
+    def test_search_radius_limits_the_request_and_the_results(self):
+        place = {
+            "displayName": {"text": "Kafe"},
+            "addressComponents": [{"types": ["country"], "shortText": "TR"}],
+        }
+        self.respond({"places": [
+            {**place, "id": "inside", "location": {"latitude": 41.0135, "longitude": 28.9768}},
+            {**place, "id": "outside", "location": {"latitude": 41.0155, "longitude": 28.9768}},
+        ]})
+
+        nearby = google_places.search_nearby(SULTANAHMET, ["cafe"], radius_meters=1000)
+        self.assertEqual([(p["place_id"], p["distance_meters"]) for p in nearby], [("inside", 890)])
+        body = json.loads(self.connection.request.call_args.kwargs["body"])
+        self.assertEqual(body["locationRestriction"]["circle"]["radius"], 1000)
+
+        text = google_places.search_places("kafe", origin=SULTANAHMET, radius_meters=1000)
+        self.assertEqual([p["place_id"] for p in text], ["inside"])
+        body = json.loads(self.connection.request.call_args.kwargs["body"])
+        rectangle = body["locationRestriction"]["rectangle"]
+        # 1 km is about 0.009 degrees of latitude.
+        self.assertAlmostEqual(rectangle["high"]["latitude"] - SULTANAHMET["latitude"], 0.009, places=3)
+        self.assertAlmostEqual(SULTANAHMET["latitude"] - rectangle["low"]["latitude"], 0.009, places=3)
+
     def test_place_details_preserve_opening_hours_and_reviews(self):
         hours = {"weekdayDescriptions": ["Pazartesi: 09:00–17:00"]}
         reviews = [{"rating": 5, "text": {"text": "Çok güzel", "languageCode": "tr"}}]
@@ -171,6 +194,21 @@ class IntegrationTests(unittest.TestCase):
             "waypoints": ["41.0055,28.9768|41.0092,28.9749"],
             "mode": ["walk"], "units": ["metric"], "apiKey": ["test-geoapify-key"],
         })
+
+    def test_routes_send_the_travel_mode_to_geoapify(self):
+        self.respond({"features": [{"properties": {"distance": 1800, "time": 360}}]})
+        destination = {"latitude": 41.0092, "longitude": 28.9749}
+        for mode in ("bicycle", "drive"):
+            with self.subTest(mode=mode):
+                self.assertEqual(geoapify.get_walking_route(SULTANAHMET, destination, mode=mode), {
+                    "distance_meters": 1800, "duration_minutes": 6.0,
+                })
+                url = self.connection.request.call_args.args[1]
+                self.assertEqual(parse_qs(urlsplit(url).query)["mode"], [mode])
+
+                geoapify.get_multi_stop_walking_route([SULTANAHMET, destination], mode=mode)
+                url = self.connection.request.call_args.args[1]
+                self.assertEqual(parse_qs(urlsplit(url).query)["mode"], [mode])
 
     def test_multi_stop_walking_route_returns_total_and_legs(self):
         self.respond({"features": [{"properties": {

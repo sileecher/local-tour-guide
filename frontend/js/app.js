@@ -24,13 +24,21 @@
         visit: ["Museum", "Park", "History", "Viewpoint"]
       },
       tryLabel: "Try:",
-      hourLabel: "At what time?",
-      todayTime: "Today · Türkiye time",
-      tomorrowTime: "Tomorrow · Türkiye time",
+      hourLabel: "When?",
+      dayAria: "Day",
+      hourAria: "Hour",
+      today: "Today",
+      tomorrow: "Tomorrow",
+      visitDay: function (day) { return day + " · Türkiye time"; },
       queryLabel: "Looking for something specific?",
       queryPlaceholder: "Cafe, bookstore, museum...",
       searchBtn: "Search",
-      resultsTitle: "Closest matches",
+      radiusLabel: "Search radius",
+      sortLabel: "Sort by",
+      sortOptions: { distance: "Closest", rating: "Top rated" },
+      modeLabel: "Getting there",
+      modes: { walk: "Walk", bicycle: "Bike", drive: "Drive" },
+      resultsTitle: { distance: "Closest matches", rating: "Top rated matches" },
       mapTitle: "Choose a starting point",
       mapLink: "Open Google Maps in a new tab",
       mapCoordsLabel: "Latitude, longitude (or Google Maps link)",
@@ -68,7 +76,7 @@
       ratingLabel: "Rating",
       reviewsCount: function (n) { return n.toLocaleString("en-US") + " reviews"; },
       reviewCountUnavailable: "Review count unavailable",
-      walkingTimeLabel: "Walking time",
+      travelTimeLabel: { walk: "Walking time", bicycle: "Cycling time", drive: "Driving time" },
       weatherAtLabel: function (hh) { return "Weather at " + hh + ":00"; },
       atSelectedTime: "At the selected time",
       open: "Open",
@@ -77,7 +85,11 @@
       regularHours: "Regular opening hours",
       reviewsHeading: function (n) { return "Recent reviews (" + n + ")"; },
       anonymousReviewer: "Google user",
-      directionsBtn: "Open walking directions in Google Maps",
+      directionsBtn: {
+        walk: "Open walking directions in Google Maps",
+        bicycle: "Open cycling directions in Google Maps",
+        drive: "Open driving directions in Google Maps"
+      },
       visitedBtn: "Mark as visited",
       visitedReset: "Reset",
       visitedHiddenCount: function (n) {
@@ -86,7 +98,7 @@
       allVisitedTitle: "You've visited all matches",
       allVisitedText: "Reset visited places for this session or try another filter to see more.",
       chatPickedBanner: "Selected from Gemini chat — details and walking directions are ready.",
-      pickOriginForWalk: "Set a starting point for walking time",
+      pickOriginForTravel: "Set a starting point for travel time",
       favoritesToggle: function (n) { return "Saved (" + n + ")"; },
       favoritesTitle: "Saved places",
       favoritesEmpty: "No saved places yet. Click Save on any place to keep it here.",
@@ -100,10 +112,13 @@
       routeFull: "Route is full (max 6 stops).",
       itineraryTitle: "My mini route",
       itineraryStartLabel: "Starting point",
-      itineraryAddMoreHint: "Add at least one more stop (or set a starting point) to calculate total walking time.",
-      itineraryCalculating: "Calculating walking route…",
-      itineraryRouteUnavailable: "Walking route unavailable for these stops.",
-      itineraryTotal: function (mins, dist) { return "Total walk: " + mins + " min · " + dist; },
+      itineraryAddMoreHint: "Add at least one more stop (or set a starting point) to calculate total travel time.",
+      itineraryCalculating: "Calculating route…",
+      itineraryRouteUnavailable: "Route unavailable for these stops.",
+      itineraryTotal: function (mode, mins, dist) {
+        var label = { walk: "Total walk", bicycle: "Total ride", drive: "Total drive" }[mode];
+        return label + ": " + mins + " min · " + dist;
+      },
       itineraryOpenMaps: "Open full route in Google Maps",
       itineraryClear: "Clear route",
       itineraryMoveUp: "Move up",
@@ -113,7 +128,7 @@
       geminiUnavailable: "Gemini is unavailable right now. Try again.",
       unavailable: "Unavailable",
       minUnit: "min",
-      onFoot: "on foot",
+      travelBy: { walk: "on foot", bicycle: "by bike", drive: "by car" },
       precipChance: function (p) { return p + "% chance of precipitation"; },
       windSpeed: function (w) { return "wind " + w + " km/h"; },
       weather: {
@@ -147,13 +162,21 @@
         visit: ["Müze", "Park", "Tarihi Yer", "Seyir Noktası"]
       },
       tryLabel: "Öneriler:",
-      hourLabel: "Saat kaçta?",
-      todayTime: "Bugün · Türkiye saati",
-      tomorrowTime: "Yarın · Türkiye saati",
+      hourLabel: "Ne zaman?",
+      dayAria: "Gün",
+      hourAria: "Saat",
+      today: "Bugün",
+      tomorrow: "Yarın",
+      visitDay: function (day) { return day + " · Türkiye saati"; },
       queryLabel: "Özel bir şey mi arıyorsun?",
       queryPlaceholder: "Kafe, kitapçı, müze...",
       searchBtn: "Ara",
-      resultsTitle: "En yakın sonuçlar",
+      radiusLabel: "Arama yarıçapı",
+      sortLabel: "Sıralama",
+      sortOptions: { distance: "En yakın", rating: "En yüksek puan" },
+      modeLabel: "Ulaşım",
+      modes: { walk: "Yürüyüş", bicycle: "Bisiklet", drive: "Araba" },
+      resultsTitle: { distance: "En yakın sonuçlar", rating: "En yüksek puanlı sonuçlar" },
       mapTitle: "Başlangıç noktası seç",
       mapLink: "Google Maps'i yeni sekmede aç",
       mapCoordsLabel: "Enlem, boylam (veya Google Maps bağlantısı)",
@@ -191,7 +214,7 @@
       ratingLabel: "Puan",
       reviewsCount: function (n) { return n.toLocaleString("tr-TR") + " yorum"; },
       reviewCountUnavailable: "Yorum sayısı yok",
-      walkingTimeLabel: "Yürüyüş süresi",
+      travelTimeLabel: { walk: "Yürüyüş süresi", bicycle: "Bisiklet süresi", drive: "Araç süresi" },
       weatherAtLabel: function (hh) { return hh + ":00 hava durumu"; },
       atSelectedTime: "Seçilen saatte",
       open: "Açık",
@@ -200,7 +223,11 @@
       regularHours: "Çalışma saatleri",
       reviewsHeading: function (n) { return "Son yorumlar (" + n + ")"; },
       anonymousReviewer: "Google kullanıcısı",
-      directionsBtn: "Google Maps'te yürüyüş yol tarifini aç",
+      directionsBtn: {
+        walk: "Google Maps'te yürüyüş yol tarifini aç",
+        bicycle: "Google Maps'te bisiklet yol tarifini aç",
+        drive: "Google Maps'te araç yol tarifini aç"
+      },
       visitedBtn: "Ziyaret ettim (gizle)",
       visitedReset: "Sıfırla",
       visitedHiddenCount: function (n) {
@@ -209,7 +236,7 @@
       allVisitedTitle: "Tüm eşleşmeleri ziyaret ettin",
       allVisitedText: "Daha fazla yer görmek için bu oturumdaki ziyaret listesini sıfırla veya filtreleri değiştir.",
       chatPickedBanner: "Gemini sohbetinden seçildi — detaylar ve yol tarifi hazır.",
-      pickOriginForWalk: "Yürüyüş süresi için başlangıç noktası seç",
+      pickOriginForTravel: "Ulaşım süresi için başlangıç noktası seç",
       favoritesToggle: function (n) { return "Favoriler (" + n + ")"; },
       favoritesTitle: "Kaydedilen yerler",
       favoritesEmpty: "Henüz favori mekân yok. Beğendiğin bir mekânda Kaydet'e basarak burada saklayabilirsin.",
@@ -223,10 +250,13 @@
       routeFull: "Rota dolu (en fazla 6 durak).",
       itineraryTitle: "Mini gezi rotam",
       itineraryStartLabel: "Başlangıç noktası",
-      itineraryAddMoreHint: "Toplam yürüyüş süresini görmek için bir durak daha ekle (veya başlangıç noktası seç).",
-      itineraryCalculating: "Yürüyüş rotası hesaplanıyor…",
-      itineraryRouteUnavailable: "Bu duraklar arasında yürüyüş rotası hesaplanamadı.",
-      itineraryTotal: function (mins, dist) { return "Toplam yürüyüş: " + mins + " dk · " + dist; },
+      itineraryAddMoreHint: "Toplam ulaşım süresini görmek için bir durak daha ekle (veya başlangıç noktası seç).",
+      itineraryCalculating: "Rota hesaplanıyor…",
+      itineraryRouteUnavailable: "Bu duraklar arasında rota hesaplanamadı.",
+      itineraryTotal: function (mode, mins, dist) {
+        var label = { walk: "Toplam yürüyüş", bicycle: "Toplam bisiklet", drive: "Toplam araç" }[mode];
+        return label + ": " + mins + " dk · " + dist;
+      },
       itineraryOpenMaps: "Tüm rotayı Google Maps'te aç",
       itineraryClear: "Rotayı temizle",
       itineraryMoveUp: "Yukarı taşı",
@@ -236,7 +266,7 @@
       geminiUnavailable: "Gemini şu an yanıt veremiyor. Tekrar dene.",
       unavailable: "Bilgi yok",
       minUnit: "dk",
-      onFoot: "yürüyerek",
+      travelBy: { walk: "yürüyerek", bicycle: "bisikletle", drive: "arabayla" },
       precipChance: function (p) { return "%" + p + " yağış olasılığı"; },
       windSpeed: function (w) { return "rüzgâr " + w + " km/sa"; },
       weather: {
@@ -323,8 +353,12 @@
     origin: null,
     category: "eat",
     hour: 12,
+    date: "",
     at: "",
     query: "",
+    radius: 6000,
+    sort: "distance",
+    mode: "walk",
     results: [],
     selectedId: null,
     visited: loadVisitedMap(),
@@ -351,7 +385,11 @@
     areaInput: document.getElementById("area-input"),
     areaBtn: document.getElementById("area-btn"),
     status: document.getElementById("location-status"),
+    date: document.getElementById("date-select"),
     hour: document.getElementById("hour-select"),
+    radius: document.getElementById("radius-select"),
+    sort: document.getElementById("sort-select"),
+    mode: document.getElementById("mode-select"),
     visitTime: document.getElementById("visit-time"),
     query: document.getElementById("query-input"),
     suggestions: document.getElementById("suggestions"),
@@ -397,12 +435,54 @@
     }));
   }
 
-  function updateVisitTime() {
+  var RADIUS_OPTIONS = [1000, 2000, 4000, 6000, 10000];
+  var SORT_OPTIONS = ["distance", "rating"];
+  var TRAVEL_MODES = { walk: "walking", bicycle: "bicycling", drive: "driving" };
+
+  /* The next 7 days (today first) as YYYY-MM-DD in Türkiye time. */
+  function istanbulDates() {
     var now = istanbulTime();
-    var tomorrow = state.hour < now.hour;
-    var date = new Date(Date.UTC(now.year, now.month - 1, now.day + (tomorrow ? 1 : 0)));
-    state.at = date.toISOString().slice(0, 10) + "T" + pad(state.hour) + ":00";
-    els.visitTime.textContent = tomorrow ? msg().tomorrowTime : msg().todayTime;
+    var dates = [];
+    for (var i = 0; i < 7; i++) {
+      dates.push(new Date(Date.UTC(now.year, now.month - 1, now.day + i)).toISOString().slice(0, 10));
+    }
+    return dates;
+  }
+
+  /* Before a date is chosen, an hour that has already passed today means tomorrow. */
+  function defaultDate() {
+    var dates = istanbulDates();
+    return state.hour < istanbulTime().hour ? dates[1] : dates[0];
+  }
+
+  function formatDay(isoDate, style) {
+    var parts = isoDate.split("-").map(Number);
+    var day = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return day.toLocaleDateString(state.lang === "tr" ? "tr-TR" : "en-GB", {
+      timeZone: "UTC",
+      weekday: style,
+      day: "numeric",
+      month: style
+    });
+  }
+
+  function renderDateOptions() {
+    var dates = istanbulDates();
+    if (dates.indexOf(state.date) === -1) { state.date = dates[0]; }
+    els.date.innerHTML = "";
+    dates.forEach(function (isoDate, i) {
+      var opt = document.createElement("option");
+      opt.value = isoDate;
+      opt.textContent = i === 0 ? msg().today : i === 1 ? msg().tomorrow : formatDay(isoDate, "short");
+      opt.selected = isoDate === state.date;
+      els.date.appendChild(opt);
+    });
+  }
+
+  function updateVisitTime() {
+    renderDateOptions();
+    state.at = state.date + "T" + pad(state.hour) + ":00";
+    els.visitTime.textContent = msg().visitDay(formatDay(state.date, "long"));
   }
 
   function formatDistance(m) {
@@ -470,7 +550,7 @@
     var params = {
       api: "1",
       destination: destination.latitude + "," + destination.longitude,
-      travelmode: "walking"
+      travelmode: TRAVEL_MODES[state.mode]
     };
     if (origin && Number.isFinite(origin.latitude) && Number.isFinite(origin.longitude)) {
       params.origin = origin.latitude + "," + origin.longitude;
@@ -500,10 +580,21 @@
     document.getElementById("cat-shop-label").textContent = m.categories.shop;
     document.getElementById("cat-visit-label").textContent = m.categories.visit;
     document.getElementById("hour-label").textContent = m.hourLabel;
+    els.date.setAttribute("aria-label", m.dayAria);
+    els.hour.setAttribute("aria-label", m.hourAria);
     document.getElementById("query-label").textContent = m.queryLabel;
     els.query.placeholder = m.queryPlaceholder;
     document.getElementById("search-btn").textContent = m.searchBtn;
-    document.getElementById("results-title").textContent = m.resultsTitle;
+    document.getElementById("radius-label").textContent = m.radiusLabel;
+    document.getElementById("sort-label").textContent = m.sortLabel;
+    document.getElementById("mode-label").textContent = m.modeLabel;
+    Array.prototype.forEach.call(els.sort.options, function (opt) {
+      opt.textContent = m.sortOptions[opt.value];
+    });
+    Array.prototype.forEach.call(els.mode.options, function (opt) {
+      opt.textContent = m.modes[opt.value];
+    });
+    updateResultsTitle();
     document.getElementById("map-title").textContent = m.mapTitle;
     document.getElementById("map-link").textContent = m.mapLink;
     document.getElementById("map-coordinates-label").textContent = m.mapCoordsLabel;
@@ -559,7 +650,11 @@
       var params = new URLSearchParams();
       params.set("lang", state.lang);
       params.set("cat", state.category);
+      params.set("date", state.date);
       params.set("hour", String(state.hour));
+      params.set("radius", String(state.radius));
+      params.set("sort", state.sort);
+      params.set("mode", state.mode);
       if (state.query) params.set("q", state.query);
       if (state.origin && Number.isFinite(state.origin.latitude) && Number.isFinite(state.origin.longitude)) {
         params.set("lat", state.origin.latitude.toFixed(5));
@@ -589,9 +684,28 @@
       state.category = urlCat;
     }
     var urlHour = Number(params.get("hour"));
-    if (Number.isInteger(urlHour) && urlHour >= 0 && urlHour <= 23) {
+    if (params.has("hour") && Number.isInteger(urlHour) && urlHour >= 0 && urlHour <= 23) {
       els.hour.value = String(urlHour);
       state.hour = urlHour;
+    }
+    var urlDate = params.get("date");
+    if (istanbulDates().indexOf(urlDate) !== -1) {
+      state.date = urlDate;
+    }
+    var urlRadius = Number(params.get("radius"));
+    if (RADIUS_OPTIONS.indexOf(urlRadius) !== -1) {
+      els.radius.value = String(urlRadius);
+      state.radius = urlRadius;
+    }
+    var urlSort = params.get("sort");
+    if (SORT_OPTIONS.indexOf(urlSort) !== -1) {
+      els.sort.value = urlSort;
+      state.sort = urlSort;
+    }
+    var urlMode = params.get("mode");
+    if (Object.prototype.hasOwnProperty.call(TRAVEL_MODES, urlMode)) {
+      els.mode.value = urlMode;
+      state.mode = urlMode;
     }
     var urlQuery = (params.get("q") || "").trim();
     if (urlQuery) {
@@ -760,7 +874,7 @@
   function multiStopDirectionsUrl(origin, stops) {
     if (!stops.length) return "https://www.google.com/maps/";
     var url = new URL("https://www.google.com/maps/dir/");
-    var params = { api: "1", travelmode: "walking" };
+    var params = { api: "1", travelmode: TRAVEL_MODES[state.mode] };
     var points = [];
     if (origin && Number.isFinite(origin.latitude) && Number.isFinite(origin.longitude)) {
       points.push(origin);
@@ -803,7 +917,7 @@
     renderItinerary();
 
     try {
-      var data = await Data.getItineraryRoute(waypoints, req.signal);
+      var data = await Data.getItineraryRoute(waypoints, state.mode, req.signal);
       if (req.signal.aborted) return;
       state.itineraryRoute = data;
     } catch {
@@ -890,6 +1004,7 @@
     } else if (state.itineraryRoute) {
       totalSummary = '<span class="itinerary-summary ok">' +
         esc(m.itineraryTotal(
+          state.mode,
           Math.round(state.itineraryRoute.total_duration_minutes),
           formatDistance(state.itineraryRoute.total_distance_meters)
         )) + "</span>";
@@ -1147,6 +1262,10 @@
 
   /* ---------- search and list ---------- */
 
+  function updateResultsTitle() {
+    document.getElementById("results-title").textContent = msg().resultsTitle[state.sort];
+  }
+
   function renderLoadingList() {
     els.count.textContent = "0";
     els.results.setAttribute("aria-busy", "true");
@@ -1193,6 +1312,7 @@
   async function runSearch() {
     renderSuggestions();
     updateVisitTime();
+    updateResultsTitle();
     syncUrlFromState();
     searchRequest?.abort();
     detailRequest?.abort();
@@ -1305,6 +1425,7 @@
     var visitAt = state.at;
     var category = place.category || state.category;
     var lang = state.lang;
+    var mode = state.mode;
     var m = msg();
     var hasOrigin = Boolean(state.origin);
     var dirHref = directionsUrl(state.origin, place.location);
@@ -1325,9 +1446,9 @@
       '<div class="stat"><div class="stat-label">' + esc(m.ratingLabel) + '</div><div class="stat-value" id="d-rating">' +
       ratingText(place.rating) + "</div>" +
       '<div class="stat-sub" id="d-rating-sub">&nbsp;</div></div>' +
-      '<div class="stat"><div class="stat-label">' + esc(m.walkingTimeLabel) + '</div><div class="stat-value" id="d-walk">' +
+      '<div class="stat"><div class="stat-label">' + esc(m.travelTimeLabel[mode]) + '</div><div class="stat-value" id="d-walk">' +
       (hasOrigin ? skeleton : esc("—")) + "</div>" +
-      '<div class="stat-sub" id="d-walk-sub">' + (hasOrigin ? "&nbsp;" : esc(m.pickOriginForWalk)) + "</div></div>" +
+      '<div class="stat-sub" id="d-walk-sub">' + (hasOrigin ? "&nbsp;" : esc(m.pickOriginForTravel)) + "</div></div>" +
       '<div class="stat"><div class="stat-label">' + esc(m.weatherAtLabel(pad(state.hour))) + '</div><div class="stat-value" id="d-weather">' + skeleton + "</div>" +
       '<div class="stat-sub" id="d-weather-sub">&nbsp;</div></div>' +
       "</div>" +
@@ -1339,7 +1460,7 @@
       '<div id="d-reviews"></div>' +
       '<section class="visit-tip" aria-label="Gemini visit tip">' +
       '<div class="detail-actions">' +
-      '<a id="d-directions-link" class="' + dirBtnClass + '" href="' + esc(dirHref) + '" target="_blank" rel="noopener">' + esc(m.directionsBtn) + "</a>" +
+      '<a id="d-directions-link" class="' + dirBtnClass + '" href="' + esc(dirHref) + '" target="_blank" rel="noopener">' + esc(m.directionsBtn[mode]) + "</a>" +
       '<button id="d-itinerary-button" class="btn btn-outline-dark' + (itineraryIndex(place.place_id) !== -1 ? " btn-route-active" : "") + '" type="button">' +
       esc(itineraryIndex(place.place_id) !== -1 ? m.routeInList(itineraryIndex(place.place_id) + 1) : m.routeAdd) + "</button>" +
       '<button id="d-fav-button" class="btn btn-outline-dark' + (isFavorite(place.place_id) ? " btn-fav-active" : "") + '" type="button">' +
@@ -1370,7 +1491,7 @@
     var signal = request.signal;
     var [placeResult, routeResult, weatherResult] = await Promise.allSettled([
       Data.getPlaceDetails(place.place_id, lang, signal),
-      hasOrigin ? Data.getRoute(state.origin, place.location, signal) : Promise.resolve(null),
+      hasOrigin ? Data.getRoute(state.origin, place.location, mode, signal) : Promise.resolve(null),
       Data.getWeather(place.location, visitAt, signal)
     ]);
     if (signal.aborted) { return; }
@@ -1383,7 +1504,8 @@
     bindVisitTip({
       category: category,
       visit_at: visitAt,
-      walking_minutes: route?.duration_minutes,
+      // The tip treats this as walking time, so send it only for walking routes.
+      walking_minutes: mode === "walk" ? route?.duration_minutes : undefined,
       temperature_celsius: weather?.temperature_celsius,
       precipitation_probability: weather?.precipitation_probability,
       wind_speed_kmh: weather?.wind_speed_kmh,
@@ -1414,7 +1536,7 @@
 
     if (hasOrigin) {
       document.getElementById("d-walk").textContent = route ? Math.round(route.duration_minutes) + " " + m.minUnit : m.unavailable;
-      document.getElementById("d-walk-sub").textContent = route ? formatDistance(route.distance_meters) + " " + m.onFoot : "";
+      document.getElementById("d-walk-sub").textContent = route ? formatDistance(route.distance_meters) + " " + m.travelBy[mode] : "";
     }
     if (!weather) {
       document.getElementById("d-weather").textContent = m.unavailable;
@@ -1438,8 +1560,12 @@
 
   function readForm() {
     state.category = els.form.elements.category.value;
+    state.date = els.date.value;
     state.hour = parseInt(els.hour.value, 10);
     state.query = els.query.value.trim();
+    state.radius = Number(els.radius.value);
+    state.sort = els.sort.value;
+    state.mode = els.mode.value;
   }
 
   els.langButtons.forEach(function (btn) {
@@ -1480,9 +1606,17 @@
     if (e.target.name === "category") {
       els.query.value = "";
     }
-    if (e.target.name === "category" || e.target.id === "hour-select") {
+    var searchFields = ["date-select", "hour-select", "radius-select", "sort-select"];
+    if (e.target.name === "category" || searchFields.indexOf(e.target.id) !== -1) {
       readForm();
       runSearch();
+    }
+    if (e.target.id === "mode-select") {
+      // Places do not depend on the travel mode; only times and directions change.
+      readForm();
+      syncUrlFromState();
+      renderDetail();
+      if (state.itinerary.length) refreshItineraryRoute();
     }
   });
 
@@ -1663,6 +1797,8 @@
 
   setupHours();
   restoreStateFromUrl();
+  if (!state.date) { state.date = defaultDate(); }
+  renderDateOptions();
   applyStaticCopy();
   readForm();
   if (state.origin) {

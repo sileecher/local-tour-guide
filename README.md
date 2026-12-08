@@ -28,8 +28,10 @@ Set `GEMINI_API_KEY` and `GEMINI_MODEL` in .env (optionally set `GEMINI_FALLBACK
 ### Session-based visited places, favorites & mini route
 
 - Click **Mark as visited** on any place to hide it from search results for the rest of the browser session (`sessionStorage`).
-- Click **Save** to bookmark places in `localStorage`, and use **Share** to copy a URL that preserves the current location, category, hour, search query and selected place.
-- Click **Add to route** on 2+ places to build a multi-stop walking itinerary (`POST /api/itinerary-route`) with per-leg durations, reordering, total walking time and a multi-stop Google Maps link.
+- Click **Save** to bookmark places in `localStorage`, and use **Share** to copy a URL that preserves the current location, category, day, hour, search radius, sort order, travel mode, search query and selected place.
+- Click **Add to route** on 2+ places to build a multi-stop itinerary (`POST /api/itinerary-route`) with per-leg durations, reordering, total travel time and a multi-stop Google Maps link.
+- Pick a day in the next 7 days (Türkiye time) and an hour to check opening hours and the forecast at that time.
+- Choose a search radius (1–10 km), sort by **Closest** or **Top rated**, and travel by **Walk**, **Bike** or **Drive**. The travel mode changes route times, the itinerary and the Google Maps directions link.
 - Gemini chat history is stored in `sessionStorage` so it persists across page reloads during the session.
 
 ## Backend API
@@ -82,12 +84,12 @@ Response
 
 #### `GET /api/places`
 
-Searches within 6 km of the given coordinates in Türkiye and sorts by straight-line distance, closest first. The required parameters are lat and lon, plus q, category or both. Pass q (a place name or text) to use Google Text Search. Without q, category (eat, shop or visit) uses Google Nearby Search for the place types in that category, such as cafés, bookstores and museums. Optionally pass at (ISO 8601 date and time in Europe/Istanbul, without an offset). When at is provided, places whose regular hours indicate they are closed are excluded. Places with unknown hours have open_at set to null.
+Searches within `radius_meters` (500–10000, default 6000) of the given coordinates in Türkiye and sorts by straight-line distance, closest first. Pass `sort=rating` to sort by rating instead, highest first; unrated places come last and equal ratings are ordered by distance. Google returns at most 20 places per search, so rating sorts those places. The required parameters are lat and lon, plus q, category or both. Pass q (a place name or text) to use Google Text Search. Without q, category (eat, shop or visit) uses Google Nearby Search for the place types in that category, such as cafés, bookstores and museums. Optionally pass at (ISO 8601 date and time in Europe/Istanbul, without an offset). When at is provided, places whose regular hours indicate they are closed are excluded. Places with unknown hours have open_at set to null.
 
 Request
 
 ```
-GET /api/places?lat=41.0055&lon=28.9768&category=visit&at=2026-12-02T12:00
+GET /api/places?lat=41.0055&lon=28.9768&category=visit&at=2026-12-02T12:00&radius_meters=2000&sort=rating
 ```
 
 To search by name instead, add q:
@@ -136,12 +138,12 @@ Response
 
 #### `GET /api/route`
 
-Returns a walking route between two places.
+Returns a route between two places. Optionally pass `mode` (`walk`, `bicycle` or `drive`, default `walk`). `POST /api/itinerary-route` accepts the same `mode` field in its JSON body.
 
 Request
 
 ```
-GET /api/route?origin_lat=41.0055&origin_lon=28.9768&destination_lat=41.0092&destination_lon=28.9749
+GET /api/route?origin_lat=41.0055&origin_lon=28.9768&destination_lat=41.0092&destination_lon=28.9749&mode=bicycle
 ```
 
 Response

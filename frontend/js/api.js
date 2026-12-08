@@ -78,7 +78,7 @@
       }
     },
 
-    searchPlaces({ origin, category, query, at, lang }, signal) {
+    searchPlaces({ origin, category, query, at, lang, radius, sort }, signal) {
       const parameters = {
         lat: origin.latitude,
         lon: origin.longitude,
@@ -86,6 +86,8 @@
         at,
         lang: lang === "en" ? "en" : "tr"
       };
+      if (radius) parameters.radius_meters = radius;
+      if (sort) parameters.sort = sort;
       // Without a place name, the backend uses Nearby Search for the category.
       const name = (query || "").trim();
       if (name) parameters.q = name;
@@ -103,8 +105,10 @@
       return writeCache(detailCache, key, details, DETAIL_TTL_MS);
     },
 
-    async getRoute(origin, destination, signal) {
+    async getRoute(origin, destination, mode, signal) {
+      const travelMode = mode || "walk";
       const key = [
+        travelMode,
         origin.latitude.toFixed(4),
         origin.longitude.toFixed(4),
         destination.latitude.toFixed(4),
@@ -116,7 +120,8 @@
         origin_lat: origin.latitude,
         origin_lon: origin.longitude,
         destination_lat: destination.latitude,
-        destination_lon: destination.longitude
+        destination_lon: destination.longitude,
+        mode: travelMode
       }, signal);
       return writeCache(routeCache, key, route, ROUTE_TTL_MS);
     },
@@ -158,15 +163,17 @@
       return request("/chat", { data: payload, signal });
     },
 
-    async getItineraryRoute(waypoints, signal) {
-      const key = waypoints
+    async getItineraryRoute(waypoints, mode, signal) {
+      const travelMode = mode || "walk";
+      const key = travelMode + "|" + waypoints
         .map(p => p.latitude.toFixed(4) + "," + p.longitude.toFixed(4))
         .join("|");
       const cached = readCache(itineraryCache, key);
       if (cached) return cached;
       const route = await request("/itinerary-route", {
         data: {
-          waypoints: waypoints.map(p => ({ latitude: p.latitude, longitude: p.longitude }))
+          waypoints: waypoints.map(p => ({ latitude: p.latitude, longitude: p.longitude })),
+          mode: travelMode
         },
         signal
       });
