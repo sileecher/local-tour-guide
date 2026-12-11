@@ -150,17 +150,96 @@ class IntegrationTests(unittest.TestCase):
 
         self.assertEqual(google_places.get_place_details("place-123"), {
             "rating": 4.7, "user_rating_count": 42, "opening_hours": hours, "reviews": reviews,
+            "price_level": None, "website": None, "phone": None, "photos": [],
         })
         args, kwargs = self.connection.request.call_args
         self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=tr&regionCode=TR"))
         self.assertEqual(kwargs["headers"]["X-Goog-FieldMask"],
-                         "rating,userRatingCount,regularOpeningHours,reviews")
+                         "rating,userRatingCount,regularOpeningHours,reviews,"
+                         "priceLevel,websiteUri,nationalPhoneNumber,photos")
 
     def test_place_without_rating_preserves_missing_values(self):
         self.respond({})
         self.assertEqual(google_places.get_place_details("place-123"), {
             "rating": None, "user_rating_count": None, "opening_hours": None, "reviews": [],
+            "price_level": None, "website": None, "phone": None, "photos": [],
         })
+
+    def test_place_details_return_price_contact_and_photos(self):
+        self.respond({
+            "priceLevel": "PRICE_LEVEL_MODERATE",
+            "websiteUri": "https://example.com/menu",
+            "nationalPhoneNumber": "0312 123 45 67",
+            "photos": [{
+                "name": "places/place-123/photos/AbC_-1",
+                "widthPx": 4000,
+                "heightPx": 3000,
+                "authorAttributions": [{
+                    "displayName": "Ayşe Y.",
+                    "uri": "https://maps.google.com/contrib/123",
+                    "photoUri": "https://lh3.googleusercontent.com/a",
+                }],
+            }],
+        })
+        details = google_places.get_place_details("place-123")
+        self.assertEqual(details["price_level"], 2)
+        self.assertEqual(details["website"], "https://example.com/menu")
+        self.assertEqual(details["phone"], "0312 123 45 67")
+        self.assertEqual(details["photos"], [{
+            "name": "places/place-123/photos/AbC_-1",
+            "width": 4000,
+            "height": 3000,
+            "attribution": {"name": "Ayşe Y.", "uri": "https://maps.google.com/contrib/123"},
+        }])
+
+    def test_price_levels_map_to_numbers(self):
+        expected = {
+            "PRICE_LEVEL_FREE": 0,
+            "PRICE_LEVEL_INEXPENSIVE": 1,
+            "PRICE_LEVEL_MODERATE": 2,
+            "PRICE_LEVEL_EXPENSIVE": 3,
+            "PRICE_LEVEL_VERY_EXPENSIVE": 4,
+            "PRICE_LEVEL_UNSPECIFIED": None,
+            "SOMETHING_NEW": None,
+        }
+        for level, number in expected.items():
+            with self.subTest(level=level):
+                self.respond({"priceLevel": level})
+                self.assertEqual(google_places.get_place_details("place-123")["price_level"], number)
+
+    def test_place_details_return_at_most_three_valid_photos(self):
+        def photo(name):
+            return {"name": name, "widthPx": 800, "heightPx": 600}
+
+        self.respond({"photos": [
+            photo("places/p/photos/ok1"),
+            photo("places/p/photos/../../secret"),
+            photo("not-a-photo-name"),
+            {"widthPx": 1},
+            "nonsense",
+            photo("places/p/photos/ok2"),
+            photo("places/p/photos/ok3"),
+            photo("places/p/photos/ok4"),
+        ]})
+        photos = google_places.get_place_details("place-123")["photos"]
+        self.assertEqual([item["name"] for item in photos], [
+            "places/p/photos/ok1", "places/p/photos/ok2", "places/p/photos/ok3",
+        ])
+        self.assertIsNone(photos[0]["attribution"])
+
+    def test_place_details_drop_unsafe_links(self):
+        self.respond({
+            "websiteUri": "javascript:alert(1)",
+            "nationalPhoneNumber": 3121234567,
+            "photos": [{
+                "name": "places/p/photos/ok1",
+                "authorAttributions": [{"displayName": "Author", "uri": "javascript:alert(1)"}],
+            }],
+        })
+        details = google_places.get_place_details("place-123")
+        self.assertIsNone(details["website"])
+        self.assertIsNone(details["phone"])
+        self.assertEqual(details["photos"][0]["attribution"], {"name": "Author", "uri": None})
 
     def test_geocoding_returns_coordinates(self):
         self.respond({"results": [{"lat": 41.0055, "lon": 28.9768}]})

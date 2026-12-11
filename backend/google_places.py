@@ -1,3 +1,4 @@
+import re
 from math import asin, cos, degrees, radians, sin, sqrt
 from urllib.parse import quote
 
@@ -14,7 +15,20 @@ NEARBY_FIELDS = (
     ",places.types,places.primaryTypeDisplayName.text,places.rating,"
     "places.regularOpeningHours.periods,places.businessStatus"
 )
-DETAIL_FIELDS = "rating,userRatingCount,regularOpeningHours,reviews"
+DETAIL_FIELDS = (
+    "rating,userRatingCount,regularOpeningHours,reviews,"
+    "priceLevel,websiteUri,nationalPhoneNumber,photos"
+)
+MAX_PHOTOS = 3
+# Google'ın fotoğraf adı biçimi. Fotoğraf proxy'si de aynı kuralı kullanır.
+PHOTO_NAME_PATTERN = r"places/[A-Za-z0-9_-]+/photos/[A-Za-z0-9_-]+"
+PRICE_LEVELS = {
+    "PRICE_LEVEL_FREE": 0,
+    "PRICE_LEVEL_INEXPENSIVE": 1,
+    "PRICE_LEVEL_MODERATE": 2,
+    "PRICE_LEVEL_EXPENSIVE": 3,
+    "PRICE_LEVEL_VERY_EXPENSIVE": 4,
+}
 EARTH_RADIUS_METERS = 6_371_000
 SEARCH_RADIUS_METERS = 6_000
 
@@ -146,8 +160,47 @@ def _results(
     return results
 
 
+def _url_with_scheme(value, schemes: tuple[str, ...]) -> str | None:
+    """Yalnızca izin verilen şemalarla başlayan bağlantıları döndür."""
+    if isinstance(value, str) and value.lower().startswith(schemes):
+        return value
+    return None
+
+
+def _photo_attribution(photo: dict) -> dict | None:
+    """Fotoğrafın ilk yazarını (ad ve https bağlantı) döndür."""
+    authors = photo.get("authorAttributions")
+    author = authors[0] if isinstance(authors, list) and authors else None
+    if not isinstance(author, dict) or not isinstance(author.get("displayName"), str):
+        return None
+    return {
+        "name": author["displayName"],
+        "uri": _url_with_scheme(author.get("uri"), ("https://",)),
+    }
+
+
+def _photos(data: dict) -> list[dict]:
+    """En fazla MAX_PHOTOS geçerli fotoğrafı döndür."""
+    photos = []
+    for photo in data.get("photos") or []:
+        if not isinstance(photo, dict):
+            continue
+        name = photo.get("name")
+        if not isinstance(name, str) or not re.fullmatch(PHOTO_NAME_PATTERN, name):
+            continue
+        photos.append({
+            "name": name,
+            "width": photo.get("widthPx"),
+            "height": photo.get("heightPx"),
+            "attribution": _photo_attribution(photo),
+        })
+        if len(photos) == MAX_PHOTOS:
+            break
+    return photos
+
+
 def get_place_details(place_id: str, *, language: str = "tr") -> dict:
-    """Seçilen mekânın puanını, çalışma saatlerini ve yorumlarını döndür."""
+    """Seçilen mekânın puanını, saatlerini, yorumlarını, fiyatını, iletişim bilgilerini ve fotoğraflarını döndür."""
     data = request_json(
         SERVICE,
         HOST,
@@ -163,6 +216,10 @@ def get_place_details(place_id: str, *, language: str = "tr") -> dict:
         "user_rating_count": data.get("userRatingCount"),
         "opening_hours": data.get("regularOpeningHours"),
         "reviews": data.get("reviews", []),
+        "price_level": PRICE_LEVELS.get(data.get("priceLevel")),
+        "website": _url_with_scheme(data.get("websiteUri"), ("http://", "https://")),
+        "phone": data.get("nationalPhoneNumber") if isinstance(data.get("nationalPhoneNumber"), str) else None,
+        "photos": _photos(data),
     }
 
 
