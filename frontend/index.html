@@ -163,6 +163,12 @@
     <!-- Multi-stop mini itinerary panel -->
     <section id="itinerary-panel" class="panel itinerary-panel" aria-label="Mini route" hidden></section>
 
+    <!-- Map of the starting point, results and route -->
+    <section id="results-map-panel" class="panel results-map-panel" aria-label="Results map" hidden>
+      <div id="results-map" class="results-map"></div>
+      <div class="results-map-legend" id="results-map-legend"></div>
+    </section>
+
     <!-- Results and details -->
     <section class="row g-4 results-row" aria-label="Results">
       <div class="col-lg-5">
@@ -243,6 +249,7 @@
   <script src="js/api.js"></script>
   <script src="js/map-picker.js"></script>
   <script src="js/chat.js"></script>
+  <script src="js/results-map.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
