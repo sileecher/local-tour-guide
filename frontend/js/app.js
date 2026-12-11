@@ -121,6 +121,10 @@
       },
       itineraryOpenMaps: "Open full route in Google Maps",
       itineraryClear: "Clear route",
+      mapOrigin: "Starting point",
+      mapLegendPins: "Numbered pins match the results list",
+      mapLegendRoute: "Route to the selected place",
+      mapLegendItinerary: "Your mini route",
       itineraryMoveUp: "Move up",
       itineraryMoveDown: "Move down",
       geminiBtn: "Get a Gemini tip",
@@ -259,6 +263,10 @@
       },
       itineraryOpenMaps: "Tüm rotayı Google Maps'te aç",
       itineraryClear: "Rotayı temizle",
+      mapOrigin: "Başlangıç noktası",
+      mapLegendPins: "Numaralı pinler sonuç listesiyle aynı",
+      mapLegendRoute: "Seçili yere giden rota",
+      mapLegendItinerary: "Mini gezi rotan",
       itineraryMoveUp: "Yukarı taşı",
       itineraryMoveDown: "Aşağı taşı",
       geminiBtn: "Gemini önerisi al",
@@ -400,6 +408,9 @@
     shareLabel: document.getElementById("share-link-label"),
     itineraryPanel: document.getElementById("itinerary-panel"),
     visitedBar: document.getElementById("visited-bar"),
+    mapPanel: document.getElementById("results-map-panel"),
+    mapContainer: document.getElementById("results-map"),
+    mapLegend: document.getElementById("results-map-legend"),
     results: document.getElementById("results"),
     count: document.getElementById("result-count"),
     detail: document.getElementById("detail"),
@@ -989,6 +1000,10 @@
   }
 
   function renderItinerary() {
+    if (mapReady) {
+      window.ResultsMap.setItineraryRoute(state.itineraryRoute?.geometry || null);
+      renderMapLegend();
+    }
     if (!state.itinerary.length) {
       els.itineraryPanel.hidden = true;
       els.itineraryPanel.innerHTML = "";
@@ -1272,7 +1287,109 @@
     els.results.innerHTML = emptyBlock("search", msg().searchingTitle, msg().searchingText);
   }
 
+  /* ---------- results map ---------- */
+
+  var mapReady = false;
+  var mapFitKey = "";
+  var routeFitKey = "";
+
+  function mapAvailable() {
+    return Boolean(els.mapPanel && window.ResultsMap && window.ResultsMap.isAvailable());
+  }
+
+  function renderMapLegend() {
+    var m = msg();
+    var html =
+      '<span class="lg-origin">' + esc(m.mapOrigin) + "</span>" +
+      '<span class="lg-pins">' + esc(m.mapLegendPins) + "</span>" +
+      '<span class="lg-route">' + esc(m.mapLegendRoute) + "</span>";
+    if (state.itineraryRoute?.geometry?.length) {
+      html += '<span class="lg-itinerary">' + esc(m.mapLegendItinerary) + "</span>";
+    }
+    els.mapLegend.innerHTML = html;
+  }
+
+  function syncMap() {
+    if (!mapAvailable()) { return; }
+    var show = Boolean(state.origin && state.results.length);
+    els.mapPanel.hidden = !show;
+    if (!show) {
+      mapFitKey = "";
+      return;
+    }
+    if (!mapReady) {
+      mapReady = window.ResultsMap.init(els.mapContainer, { onSelect: selectPlaceFromMap });
+      if (!mapReady) {
+        els.mapPanel.hidden = true;
+        return;
+      }
+    }
+    var fitKey = state.origin.latitude + "," + state.origin.longitude + "|" +
+      state.results.map(function (p) { return p.place_id; }).join(",");
+    window.ResultsMap.setLabels({ origin: msg().mapOrigin });
+    window.ResultsMap.setData({
+      origin: state.origin,
+      places: state.results.map(function (p) {
+        return {
+          id: p.place_id,
+          name: p.name,
+          category: p.category || state.category,
+          latitude: p.location.latitude,
+          longitude: p.location.longitude
+        };
+      }),
+      selectedId: state.selectedId,
+      fit: fitKey !== mapFitKey
+    });
+    mapFitKey = fitKey;
+    window.ResultsMap.setItineraryRoute(state.itineraryRoute?.geometry || null);
+    renderMapLegend();
+  }
+
+  /* Draw the route to the selected place. Only re-fit the map when the place,
+     start or travel mode changed, so unrelated re-renders do not move the map. */
+  function syncRouteLine(place, route) {
+    if (!mapReady) { return; }
+    var key = place.place_id + "|" + state.origin.latitude + "," + state.origin.longitude + "|" + state.mode;
+    // The routing service snaps the line to the nearest road, so its ends sit a
+    // little away from the pins. Add the exact start and place so the line meets both pins.
+    var line = route?.geometry?.length
+      ? [[state.origin.latitude, state.origin.longitude]]
+        .concat(route.geometry)
+        .concat([[place.location.latitude, place.location.longitude]])
+      : null;
+    window.ResultsMap.setRoute(line, { fit: key !== routeFitKey });
+    if (route?.geometry) { routeFitKey = key; }
+  }
+
+  function selectPlace(id, options) {
+    if (id === state.selectedId) { return false; }
+    var selected = els.results.querySelector(".selected");
+    selected?.classList.remove("selected");
+    selected?.setAttribute("aria-pressed", "false");
+    var item = Array.prototype.find.call(els.results.querySelectorAll(".place-item"), function (el) {
+      return el.getAttribute("data-id") === id;
+    });
+    item?.classList.add("selected");
+    item?.setAttribute("aria-pressed", "true");
+    state.selectedId = id;
+    syncUrlFromState();
+    renderDetail();
+    if (mapReady) { window.ResultsMap.select(id); }
+    if (options?.fromMap) { item?.scrollIntoView({ block: "nearest" }); }
+    return true;
+  }
+
+  function selectPlaceFromMap(id) {
+    selectPlace(id, { fromMap: true });
+  }
+
   function renderList() {
+    renderListContent();
+    syncMap();
+  }
+
+  function renderListContent() {
     els.results.removeAttribute("aria-busy");
     els.count.textContent = state.results.length;
     renderVisitedBar();
@@ -1411,6 +1528,7 @@
     var opts = options || {};
     detailRequest?.abort();
     var place = selectedPlace();
+    if (mapReady) { window.ResultsMap.setRoute(null); }
 
     if (!place) {
       els.detail.className = "panel detail-panel";
@@ -1499,6 +1617,7 @@
     var details = placeResult.value;
     var route = routeResult.value;
     var weather = weatherResult.value;
+    if (hasOrigin) { syncRouteLine(place, route); }
     var weatherPair = weather ? weatherCondition(weather.weather_code, weather.is_day) : [null, ""];
 
     bindVisitTip({
@@ -1698,18 +1817,7 @@
   els.results.addEventListener("click", function (e) {
     var item = e.target.closest(".place-item");
     if (!item) { return; }
-    if (item.classList.contains("selected")) {
-      scrollDetailIntoViewOnMobile();
-      return;
-    }
-    var selected = els.results.querySelector(".selected");
-    selected?.classList.remove("selected");
-    selected?.setAttribute("aria-pressed", "false");
-    item.classList.add("selected");
-    item.setAttribute("aria-pressed", "true");
-    state.selectedId = item.getAttribute("data-id");
-    syncUrlFromState();
-    renderDetail();
+    selectPlace(item.getAttribute("data-id"));
     scrollDetailIntoViewOnMobile();
   });
 
