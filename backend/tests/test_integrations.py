@@ -239,6 +239,62 @@ class IntegrationTests(unittest.TestCase):
             "41.0055,28.9768|41.0086,28.9802|41.0117,28.9813"
         ])
 
+    def test_walking_route_returns_geometry_in_latitude_longitude_order(self):
+        self.respond({"features": [{
+            "properties": {"distance": 620, "time": 450},
+            "geometry": {"type": "LineString", "coordinates": [
+                [28.9768, 41.0055], [28.9760, 41.0070], [28.9749, 41.0092],
+            ]},
+        }]})
+        destination = {"latitude": 41.0092, "longitude": 28.9749}
+        self.assertEqual(geoapify.get_walking_route(SULTANAHMET, destination), {
+            "distance_meters": 620,
+            "duration_minutes": 7.5,
+            "geometry": [[41.0055, 28.9768], [41.0070, 28.9760], [41.0092, 28.9749]],
+        })
+
+    def test_multi_stop_route_joins_leg_lines_without_repeating_shared_points(self):
+        self.respond({"features": [{
+            "properties": {
+                "distance": 1350, "time": 1020,
+                "legs": [{"distance": 620, "time": 480}, {"distance": 730, "time": 540}],
+            },
+            "geometry": {"type": "MultiLineString", "coordinates": [
+                [[28.9768, 41.0055], [28.9802, 41.0086]],
+                [[28.9802, 41.0086], [28.9813, 41.0117]],
+            ]},
+        }]})
+        stops = [
+            SULTANAHMET,
+            {"latitude": 41.0086, "longitude": 28.9802},
+            {"latitude": 41.0117, "longitude": 28.9813},
+        ]
+        result = geoapify.get_multi_stop_walking_route(stops)
+        self.assertEqual(result["geometry"], [
+            [41.0055, 28.9768], [41.0086, 28.9802], [41.0117, 28.9813],
+        ])
+        self.assertEqual(result["total_distance_meters"], 1350)
+
+    def test_route_geometry_is_left_out_when_missing_or_unusable(self):
+        destination = {"latitude": 41.0092, "longitude": 28.9749}
+        properties = {"distance": 620, "time": 450}
+        unusable = [
+            None,
+            "not geometry",
+            {"type": "Point", "coordinates": [28.9768, 41.0055]},
+            {"type": "LineString", "coordinates": [[28.9768, 41.0055]]},
+            {"type": "LineString", "coordinates": [["x", "y"], [28.9768]]},
+        ]
+        for geometry in unusable:
+            with self.subTest(geometry=geometry):
+                feature = {"properties": properties}
+                if geometry is not None:
+                    feature["geometry"] = geometry
+                self.respond({"features": [feature]})
+                self.assertEqual(geoapify.get_walking_route(SULTANAHMET, destination), {
+                    "distance_meters": 620, "duration_minutes": 7.5,
+                })
+
     def test_forecast_uses_istanbul_time_without_api_key(self):
         self.respond({"hourly": {
             "time": ["2026-11-29T10:00", "2026-11-29T11:00"],
