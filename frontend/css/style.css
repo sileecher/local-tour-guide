@@ -1285,6 +1285,113 @@ body {
   background: #fff;
 }
 
+/* ---------- Results map ---------- */
+
+.results-map-panel {
+  margin-top: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 0.6rem;
+  overflow: hidden;
+}
+
+.results-map-panel[hidden] {
+  display: none;
+}
+
+.results-map {
+  height: clamp(380px, 62vh, 640px);
+  border-radius: 12px;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.results-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  padding: 0.6rem 0.5rem 0.2rem;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.results-map-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--dot, var(--teal));
+  vertical-align: -0.05em;
+}
+
+.results-map-legend .lg-origin { --dot: var(--ink); }
+
+.results-map-legend .lg-route::before {
+  width: 1.2rem;
+  height: 0.28rem;
+  border-radius: 3px;
+  background: var(--teal);
+  vertical-align: 0.15em;
+}
+
+.results-map-legend .lg-itinerary::before {
+  width: 1.2rem;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  border-top: 3px dashed var(--accent);
+  vertical-align: 0.15em;
+}
+
+.rm-pin,
+.rm-origin {
+  background: none;
+  border: 0;
+}
+
+.rm-pin span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cat, var(--teal));
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s;
+}
+
+.rm-pin.is-selected span {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 4px rgba(15, 82, 87, 0.35), 0 3px 8px rgba(0, 0, 0, 0.4);
+}
+
+.rm-origin span {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 4px solid #fff;
+  box-shadow: 0 0 0 3px rgba(27, 42, 47, 0.4), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+path.rm-route {
+  stroke: var(--teal);
+}
+
+path.rm-itinerary {
+  stroke: var(--accent);
+}
+
+@media (max-width: 991.98px) {
+  .results-map { height: 360px; }
+}
+
 @media (max-width: 991.98px) {
   .detail-panel { position: static; }
   .stat-grid { grid-template-columns: 1fr; }
