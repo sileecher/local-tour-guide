@@ -1285,6 +1285,53 @@ body {
   background: #fff;
 }
 
+/* ---------- Place photos, price and contact ---------- */
+
+.detail-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1.1rem;
+}
+
+.detail-photos[hidden] {
+  display: none;
+}
+
+.detail-photo {
+  margin: 0;
+  min-width: 0;
+}
+
+.detail-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.detail-photo figcaption {
+  margin-top: 0.25rem;
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-photo figcaption a {
+  color: inherit;
+}
+
+.info-list a {
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 991.98px) {
   .detail-panel { position: static; }
   .stat-grid { grid-template-columns: 1fr; }
