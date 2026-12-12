@@ -247,6 +247,47 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.json(), details)
         get_details.assert_called_once_with("place-123")
 
+    def test_photo_endpoint_serves_the_image_with_caching_headers(self):
+        get_photo = self.mock("google_places.get_place_photo", return_value=("image/jpeg", b"JPEGDATA"))
+        name = "places/place-123/photos/AbC_-1"
+        response = self.client.get("/api/places/photo", params={"name": name, "max_width": 640})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"JPEGDATA")
+        self.assertEqual(response.headers["content-type"], "image/jpeg")
+        self.assertEqual(response.headers["cache-control"], "public, max-age=86400")
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        get_photo.assert_called_once_with(name, 640)
+
+    def test_photo_endpoint_defaults_to_800_pixels_and_is_not_taken_for_a_place_id(self):
+        get_photo = self.mock("google_places.get_place_photo", return_value=("image/png", b"PNG"))
+        details = self.mock("google_places.get_place_details")
+        response = self.client.get("/api/places/photo", params={"name": "places/p/photos/x"})
+        self.assertEqual(response.status_code, 200)
+        get_photo.assert_called_once_with("places/p/photos/x", 800)
+        details.assert_not_called()
+
+    def test_photo_endpoint_validates_name_and_width(self):
+        get_photo = self.mock("google_places.get_place_photo")
+        invalid = [
+            {},
+            {"name": "places/p/photos/../../x"},
+            {"name": "places/p"},
+            {"name": "https://evil.example.com/a.jpg"},
+            {"name": "places/p/photos/x\n"},
+            {"name": "places/p/photos/x", "max_width": 99},
+            {"name": "places/p/photos/x", "max_width": 1201},
+            {"name": "places/p/photos/x", "max_width": "wide"},
+        ]
+        for params in invalid:
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get("/api/places/photo", params=params).status_code, 422)
+        get_photo.assert_not_called()
+
+    def test_photo_endpoint_reports_upstream_failures_as_502(self):
+        self.mock("google_places.get_place_photo", side_effect=APIError("Google Places isteği başarısız (HTTP 404)."))
+        response = self.client.get("/api/places/photo", params={"name": "places/p/photos/x"})
+        self.assertEqual(response.status_code, 502)
+
     def test_route_passes_origin_and_destination(self):
         walking_route = {"distance_meters": 620, "duration_minutes": 7.5}
         get_route = self.mock("geoapify.get_walking_route", return_value=walking_route)

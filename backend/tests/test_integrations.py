@@ -241,6 +241,85 @@ class IntegrationTests(unittest.TestCase):
         self.assertIsNone(details["phone"])
         self.assertEqual(details["photos"][0]["attribution"], {"name": "Author", "uri": None})
 
+    PHOTO = "places/place-123/photos/AbC_-1"
+
+    def respond_photo(self, photo_uri, image=b"\xff\xd8\xff-image", content_type="image/jpeg"):
+        """Önce Google'ın resim adresini, sonra resmin kendisini döndüren sahte cevaplar."""
+        self.response.status = 200
+        self.response.read.side_effect = [
+            json.dumps({"name": f"{self.PHOTO}/media", "photoUri": photo_uri}).encode("utf-8"),
+            image,
+        ]
+        self.response.getheader.return_value = content_type
+
+    def test_place_photo_downloads_the_image_without_sending_the_api_key_to_the_cdn(self):
+        self.respond_photo("https://lh3.googleusercontent.com/abc?w=800")
+        content_type, body = google_places.get_place_photo(self.PHOTO, 800)
+        self.assertEqual((content_type, body), ("image/jpeg", b"\xff\xd8\xff-image"))
+
+        hosts = [call.args[0] for call in self.connect.call_args_list]
+        self.assertEqual(hosts, ["places.googleapis.com", "lh3.googleusercontent.com"])
+        first, second = self.connection.request.call_args_list
+        self.assertEqual(first.args, (
+            "GET", f"/v1/{self.PHOTO}/media?maxWidthPx=800&skipHttpRedirect=true",
+        ))
+        self.assertEqual(first.kwargs["headers"]["X-Goog-Api-Key"], "test-places-key")
+        self.assertEqual(second.args, ("GET", "/abc?w=800"))
+        self.assertNotIn("X-Goog-Api-Key", second.kwargs["headers"])
+
+    def test_place_photo_refuses_addresses_outside_googleusercontent(self):
+        unsafe = [
+            "https://evil.example.com/a.jpg",
+            "http://lh3.googleusercontent.com/a.jpg",
+            "https://googleusercontent.com.evil.com/a.jpg",
+            "https://lh3.googleusercontent.com@evil.com/a.jpg",
+            "https://lh3.googleusercontent.com:8443/a.jpg",
+            "file:///etc/passwd",
+            "",
+            None,
+        ]
+        for uri in unsafe:
+            with self.subTest(uri=uri):
+                self.connect.reset_mock()
+                self.respond_photo(uri)
+                with self.assertRaises(APIError):
+                    google_places.get_place_photo(self.PHOTO, 800)
+                # Yalnızca Google Places'e bağlanıldı, resim adresine hiç gidilmedi.
+                self.assertEqual([call.args[0] for call in self.connect.call_args_list],
+                                 ["places.googleapis.com"])
+
+    def test_place_photo_refuses_oversized_and_non_image_files(self):
+        self.respond_photo("https://lh3.googleusercontent.com/a", image=b"x" * (5_000_000 + 1))
+        with self.assertRaises(APIError) as error:
+            google_places.get_place_photo(self.PHOTO, 800)
+        self.assertIn("boyut", str(error.exception))
+
+        self.respond_photo("https://lh3.googleusercontent.com/a", content_type="text/html")
+        with self.assertRaises(APIError):
+            google_places.get_place_photo(self.PHOTO, 800)
+
+    def test_place_photo_accepts_images_up_to_the_size_limit(self):
+        self.respond_photo("https://lh3.googleusercontent.com/a", image=b"x" * 5_000_000,
+                           content_type="image/webp; charset=binary")
+        content_type, body = google_places.get_place_photo(self.PHOTO, 800)
+        self.assertEqual((content_type, len(body)), ("image/webp", 5_000_000))
+
+    def test_place_photo_rejects_invalid_name_or_width_before_any_request(self):
+        for name, width in [
+            ("places/p/photos/../../x", 800), ("places/p", 800), ("", 800),
+            ("places/p/photos/ok\n", 800), (self.PHOTO, 99), (self.PHOTO, 1201),
+        ]:
+            with self.subTest(name=name, width=width):
+                with self.assertRaises(ValueError):
+                    google_places.get_place_photo(name, width)
+        self.connect.assert_not_called()
+
+    def test_place_photo_failure_does_not_leak_the_api_key(self):
+        self.respond({"message": "Invalid key test-places-key"}, status=403)
+        with self.assertRaises(APIError) as error:
+            google_places.get_place_photo(self.PHOTO, 800)
+        self.assertNotIn("test-places-key", str(error.exception))
+
     def test_geocoding_returns_coordinates(self):
         self.respond({"results": [{"lat": 41.0055, "lon": 28.9768}]})
         self.assertEqual(geoapify.geocode_location("Sultanahmet, İstanbul"), SULTANAHMET)
