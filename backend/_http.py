@@ -48,3 +48,31 @@ def request_json(
     if not isinstance(data, dict):
         raise APIError(f"{service} beklenmeyen bir JSON yanıtı döndürdü.")
     return data
+
+
+def request_bytes(
+    service, host, path, *, params=None, headers=None, max_bytes, timeout=10
+):
+    """İkili veri (ör. resim) indir. İçerik türünü ve baytları döndürür.
+
+    Yanıt max_bytes'tan büyükse indirmeyi bırakıp APIError yükseltir.
+    """
+    if params:
+        path = f"{path}?{urlencode(params)}"
+    connection = HTTPSConnection(host, timeout=timeout)
+    try:
+        connection.request("GET", path, headers=dict(headers or {}))
+        with connection.getresponse() as response:
+            if not 200 <= response.status < 300:
+                raise APIError(f"{service} isteği başarısız (HTTP {response.status}).")
+            content_type = (response.getheader("Content-Type") or "").split(";")[0].strip().lower()
+            body = response.read(max_bytes + 1)
+    except TimeoutError:
+        raise APIError(f"{service} isteği zaman aşımına uğradı.") from None
+    except (OSError, HTTPException, ValueError):
+        raise APIError(f"{service} ile iletişim kurulamadı.") from None
+    finally:
+        connection.close()
+    if len(body) > max_bytes:
+        raise APIError(f"{service} yanıtı izin verilen boyutu aşıyor.")
+    return content_type, body

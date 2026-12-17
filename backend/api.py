@@ -343,6 +343,27 @@ def resolve_place(
     }
 
 
+PhotoName = Annotated[str, Query(pattern=f"^{google_places.PHOTO_NAME_PATTERN}$")]
+PhotoWidth = Annotated[
+    int, Query(ge=google_places.PHOTO_MIN_WIDTH, le=google_places.PHOTO_MAX_WIDTH)
+]
+
+
+# Bu rota {place_id} rotasından önce tanımlanmalı, yoksa "photo" bir yer kimliği sanılır.
+@app.get("/api/places/photo")
+def place_photo(name: PhotoName, max_width: PhotoWidth = 800) -> Response:
+    """Mekân fotoğrafını sunucu üzerinden ver, Google API anahtarı tarayıcıya gitmesin."""
+    content_type, body = google_places.get_place_photo(name, max_width)
+    return Response(
+        content=body,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @app.get("/api/places/{place_id}")
 def place_details(place_id: str, lang: Language = "tr") -> dict:
     """Seçilen mekânın ayrıntılarını döndür."""

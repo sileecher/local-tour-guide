@@ -83,6 +83,13 @@
       hoursUnavailable: "Hours unavailable",
       straightLineDistance: "Straight-line distance",
       regularHours: "Regular opening hours",
+      priceLabel: "Price",
+      priceFree: "Free",
+      priceAria: function (n) { return "Price level " + n + " of 4"; },
+      phoneLabel: "Phone",
+      websiteLabel: "Website",
+      photoBy: function (name) { return "Photo: " + name; },
+      photoAlt: function (place, n) { return place + ", photo " + n; },
       reviewsHeading: function (n) { return "Recent reviews (" + n + ")"; },
       anonymousReviewer: "Google user",
       directionsBtn: {
@@ -225,6 +232,13 @@
       hoursUnavailable: "Saat bilgisi yok",
       straightLineDistance: "Kuş uçuşu mesafe",
       regularHours: "Çalışma saatleri",
+      priceLabel: "Fiyat",
+      priceFree: "Ücretsiz",
+      priceAria: function (n) { return "Fiyat seviyesi 4 üzerinden " + n; },
+      phoneLabel: "Telefon",
+      websiteLabel: "Web sitesi",
+      photoBy: function (name) { return "Fotoğraf: " + name; },
+      photoAlt: function (place, n) { return place + ", fotoğraf " + n; },
       reviewsHeading: function (n) { return "Son yorumlar (" + n + ")"; },
       anonymousReviewer: "Google kullanıcısı",
       directionsBtn: {
@@ -1524,6 +1538,82 @@
     });
   }
 
+  /* ---------- price, contact and photos in the details panel ---------- */
+
+  function safeWebsite(raw) {
+    try {
+      var url = new URL(raw);
+      return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function phoneHref(raw) {
+    if (typeof raw !== "string") return null;
+    var digits = raw.replace(/[^\d+]/g, "");
+    return /\d/.test(digits) ? "tel:" + digits : null;
+  }
+
+  function photoUrl(name) {
+    return "/api/places/photo?name=" + encodeURIComponent(name) + "&max_width=640";
+  }
+
+  function renderPhotos(photos, place, m) {
+    var box = document.getElementById("d-photos");
+    if (!box || !Array.isArray(photos)) return;
+    var html = "";
+    photos.slice(0, 3).forEach(function (photo, i) {
+      if (!photo || typeof photo.name !== "string") return;
+      var credit = "";
+      var author = photo.attribution;
+      if (author && author.name) {
+        var label = esc(m.photoBy(author.name));
+        credit = typeof author.uri === "string" && /^https:\/\//i.test(author.uri)
+          ? '<a href="' + esc(author.uri) + '" target="_blank" rel="noopener noreferrer">' + label + "</a>"
+          : label;
+      }
+      html +=
+        '<figure class="detail-photo"><img src="' + esc(photoUrl(photo.name)) + '" alt="' +
+        esc(m.photoAlt(place.name, i + 1)) + '" loading="lazy">' +
+        (credit ? "<figcaption>" + credit + "</figcaption>" : "") + "</figure>";
+    });
+    if (!html) return;
+    box.innerHTML = html;
+    box.hidden = false;
+    box.querySelectorAll("img").forEach(function (img) {
+      img.addEventListener("error", function () {
+        img.closest("figure")?.remove();
+        if (!box.querySelector("figure")) { box.hidden = true; }
+      });
+    });
+  }
+
+  function renderPlaceExtras(details, place, m) {
+    var list = document.getElementById("d-info");
+    if (!details || !list) return;
+    var rows = "";
+    var level = details.price_level;
+    if (Number.isInteger(level) && level >= 0 && level <= 4) {
+      var price = level === 0
+        ? esc(m.priceFree)
+        : '<span aria-label="' + esc(m.priceAria(level)) + '">' + "₺".repeat(level) + "</span>";
+      rows += "<li><span>" + esc(m.priceLabel) + "</span><span>" + price + "</span></li>";
+    }
+    var tel = phoneHref(details.phone);
+    if (tel) {
+      rows += "<li><span>" + esc(m.phoneLabel) + '</span><span><a href="' + esc(tel) + '">' +
+        esc(details.phone) + "</a></span></li>";
+    }
+    var site = safeWebsite(details.website);
+    if (site) {
+      rows += "<li><span>" + esc(m.websiteLabel) + '</span><span><a href="' + esc(site.href) +
+        '" target="_blank" rel="noopener noreferrer">' + esc(site.hostname.replace(/^www\./, "")) + "</a></span></li>";
+    }
+    if (rows) { list.insertAdjacentHTML("beforeend", rows); }
+    renderPhotos(details.photos, place, m);
+  }
+
   async function renderDetail(options) {
     var opts = options || {};
     detailRequest?.abort();
@@ -1560,6 +1650,7 @@
       '<span class="place-source" translate="no">Google Maps</span></div>' +
       '<div class="detail-body">' +
       (opts.fromChat ? '<div class="chat-picked-banner" role="status">' + esc(m.chatPickedBanner) + "</div>" : "") +
+      '<div class="detail-photos" id="d-photos" hidden></div>' +
       '<div class="stat-grid">' +
       '<div class="stat"><div class="stat-label">' + esc(m.ratingLabel) + '</div><div class="stat-value" id="d-rating">' +
       ratingText(place.rating) + "</div>" +
@@ -1570,7 +1661,7 @@
       '<div class="stat"><div class="stat-label">' + esc(m.weatherAtLabel(pad(state.hour))) + '</div><div class="stat-value" id="d-weather">' + skeleton + "</div>" +
       '<div class="stat-sub" id="d-weather-sub">&nbsp;</div></div>' +
       "</div>" +
-      '<ul class="info-list">' +
+      '<ul class="info-list" id="d-info">' +
       "<li><span>" + esc(m.atSelectedTime) + "</span><span>" + esc(place.open_at ? m.open : m.hoursUnavailable) + "</span></li>" +
       "<li><span>" + esc(m.straightLineDistance) + "</span><span>" + formatDistance(place.distance_meters) + "</span></li>" +
       "</ul>" +
@@ -1638,6 +1729,8 @@
     document.getElementById("d-rating-sub").textContent = Number.isFinite(details?.user_rating_count)
       ? m.reviewsCount(details.user_rating_count)
       : m.reviewCountUnavailable;
+
+    renderPlaceExtras(details, place, m);
 
     var schedule = details?.opening_hours?.weekdayDescriptions;
     if (schedule?.length) {
