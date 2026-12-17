@@ -42,6 +42,7 @@
       const message = typeof body?.detail === "string" ? body.detail : "The server could not complete the request.";
       const error = new Error(message);
       error.status = response.status;
+      error.code = body?.code;
       throw error;
     }
     return response.json();
@@ -54,6 +55,10 @@
   window.TourData = {
     getMapConfig() {
       return request("/map-config");
+    },
+
+    expandMapLink(code, signal) {
+      return get("/map-link", { code }, signal);
     },
 
     async findArea(query, signal) {
@@ -103,6 +108,17 @@
       if (cached) return cached;
       const details = await get("/places/" + encodeURIComponent(id), { lang }, signal);
       return writeCache(detailCache, key, details, DETAIL_TTL_MS);
+    },
+
+    async getSelectedPlace(id, { origin, at, lang }, signal) {
+      const parameters = { at, lang };
+      if (origin) {
+        parameters.lat = origin.latitude;
+        parameters.lon = origin.longitude;
+      }
+      const { place, ...details } = await get("/places/" + encodeURIComponent(id), parameters, signal);
+      writeCache(detailCache, lang + ":" + place.place_id, details, DETAIL_TTL_MS);
+      return place;
     },
 
     async getRoute(origin, destination, mode, signal) {

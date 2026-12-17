@@ -20,13 +20,19 @@
 
   <header class="hero">
     <div class="container-xl">
-      <div class="d-flex align-items-center justify-content-between gap-2">
+      <div class="hero-nav d-flex align-items-center justify-content-between gap-2">
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/>
           </svg>
           <span>Local Tour Guide</span>
         </div>
+        <button type="button" id="chat-fab" class="chat-fab" aria-expanded="false" aria-controls="chat-drawer">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-3 10H7v-2h10v2zm0-3H7V7h10v2z"/>
+          </svg>
+          <span id="chat-fab-label">Ask Gemini Guide</span>
+        </button>
         <div class="hero-actions">
           <button type="button" id="favorites-toggle-btn" class="hero-pill-btn" aria-expanded="false" aria-controls="favorites-panel">
             <span id="favorites-toggle-label">Saved (0)</span>
@@ -198,7 +204,7 @@
     <form id="map-form" method="dialog">
       <label class="field-label" id="map-coordinates-label" for="map-coordinates">Latitude, longitude (or Google Maps link)</label>
       <input class="form-control" id="map-coordinates" placeholder="39.9208, 32.8541" autocomplete="off"
-             maxlength="300" aria-describedby="map-coordinate-error">
+             maxlength="2048" aria-describedby="map-coordinate-error">
       <p class="map-coordinate-error" id="map-coordinate-error" role="status"></p>
       <div class="map-actions">
         <button type="button" id="map-cancel" class="btn btn-outline-dark">Cancel</button>
@@ -206,13 +212,6 @@
       </div>
     </form>
   </dialog>
-
-  <button type="button" id="chat-fab" class="chat-fab" aria-expanded="false" aria-controls="chat-drawer">
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-3 10H7v-2h10v2zm0-3H7V7h10v2z"/>
-    </svg>
-    <span id="chat-fab-label">Ask Gemini Guide</span>
-  </button>
 
   <aside id="chat-drawer" class="chat-drawer" aria-label="Gemini Tour Guide chat" hidden>
     <div class="chat-header">

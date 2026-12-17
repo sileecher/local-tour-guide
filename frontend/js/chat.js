@@ -275,10 +275,14 @@
         esc(c().selectedDone) + " · " +
         '<a href="' + esc(outcome.directionsUrl) + '" target="_blank" rel="noopener">' +
         esc(c().openMapsNow) + "</a>";
-      if (focusDirections && window.matchMedia("(max-width: 991.98px)").matches) {
+      if (window.matchMedia("(max-width: 991.98px)").matches) {
         closeDrawer();
       }
     } catch (error) {
+      if (error.name === "AbortError") {
+        statusEl.textContent = "";
+        return;
+      }
       statusEl.textContent = error?.message || c().notFound;
       statusEl.className = "chat-rec-status warn";
     } finally {

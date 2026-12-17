@@ -117,7 +117,7 @@ Response
 
 #### `GET /api/places/{place_id}`
 
-Returns details about a selected place. Use a `place_id` from `/api/places`.
+Returns details about a selected place. Use a `place_id` from `/api/places`. For a saved or shared place, pass `at` in Türkiye local time to include a `place` summary with the opening status. Provide `lat` and `lon` together to calculate its distance from the current starting point. Without a starting point, the distance is null.
 
 Request
 
@@ -176,6 +176,10 @@ Response
   }
 ]
 ```
+
+#### `GET /api/map-link`
+
+Expands the code from a `maps.app.goo.gl` short link for the location picker. For example, `GET /api/map-link?code=SHORT_CODE` returns `{"url":"https://www.google.com/maps/@39.9208,32.8541,15z"}` when Google supplies a Maps redirect.
 
 #### `GET /api/map-config`
 

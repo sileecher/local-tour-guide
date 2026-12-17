@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, NaiveDatetime
 
 from . import gemini, geoapify, google_places, open_meteo
-from ._http import APIError
+from ._http import APIError, RouteTooLong
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -71,6 +71,7 @@ NOT_FILTERABLE_TYPES = {
 NEARBY_TYPES = {
     category: sorted(types - NOT_FILTERABLE_TYPES) for category, types in CATEGORY_TYPES.items()
 }
+MUSEUM_TYPES = ["museum", "art_museum", "history_museum"]
 MINUTES_IN_WEEK = 7 * 24 * 60
 
 
@@ -214,7 +215,9 @@ def _open_at(hours: dict | None, visit: datetime | None) -> bool | None:
 
 @app.exception_handler(APIError)
 def handle_api_error(request: Request, error: APIError) -> JSONResponse:
-    """Dış servis hatalarını 502 olarak döndür. Mesajlar anahtar içermez."""
+    """Ulaşım sınırı ve dış servis hatalarını anahtarları göstermeden döndür."""
+    if isinstance(error, RouteTooLong):
+        return JSONResponse(status_code=422, content={"code": "route_too_long", "detail": str(error)})
     return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
@@ -240,6 +243,15 @@ def map_config(request: Request, response: Response) -> dict[str, str | None]:
     if not shared_key_allowed:
         server_keys.add(os.getenv("GOOGLE_PLACES_API_KEY", "").strip())
     return {"browser_key": browser_key if browser_key and browser_key not in server_keys else None}
+
+
+@app.get("/api/map-link")
+def map_link(code: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{5,80}$")]) -> dict:
+    """Kısa Google Maps bağlantısının koordinat içeren hedefini al."""
+    target = google_places.expand_map_link(code)
+    if not target:
+        raise HTTPException(status_code=404, detail="Harita bağlantısı çözülemedi.")
+    return {"url": target}
 
 
 @app.get("/api/location")
@@ -276,7 +288,12 @@ def places(
         raise HTTPException(status_code=422, detail="Bir arama metni veya kategori girin.")
 
     origin = {"latitude": lat, "longitude": lon}
-    if q is None:
+    museum_search = category == "visit" and (q or "").strip().casefold() in {"museum", "müze"}
+    if museum_search:
+        matches = google_places.search_nearby(
+            origin, MUSEUM_TYPES, language=lang, radius_meters=radius_meters, primary_only=True,
+        )
+    elif q is None:
         matches = google_places.search_nearby(
             origin, NEARBY_TYPES[category], language=lang, radius_meters=radius_meters,
         )
@@ -330,6 +347,11 @@ def resolve_place(
     place = google_places.resolve_place(q.strip(), origin=origin, language=lang)
     if place is None:
         raise HTTPException(status_code=404, detail="Mekân bulunamadı.")
+    return _selected_place(place, at)
+
+
+def _selected_place(place: dict, at: datetime | None) -> dict:
+    closed = place["business_status"] in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY", "FUTURE_OPENING"}
     return {
         "place_id": place["place_id"],
         "name": place["name"],
@@ -338,7 +360,7 @@ def resolve_place(
         "distance_meters": place["distance_meters"],
         "type": place["type"],
         "rating": place["rating"],
-        "open_at": _open_at(place["opening_hours"], at),
+        "open_at": False if closed else _open_at(place["opening_hours"], at),
         "category": _infer_category(place["types"]),
     }
 
@@ -365,8 +387,18 @@ def place_photo(name: PhotoName, max_width: PhotoWidth = 800) -> Response:
 
 
 @app.get("/api/places/{place_id}")
-def place_details(place_id: str, lang: Language = "tr") -> dict:
-    """Seçilen mekânın ayrıntılarını döndür."""
+def place_details(
+    place_id: str, lang: Language = "tr", at: NaiveDatetime | None = None,
+    lat: Latitude | None = None, lon: Longitude | None = None,
+) -> dict:
+    """Ziyaret saati verilirse kayıtlı veya paylaşılan mekânı güncel konuma göre de hesapla."""
+    if (lat is None) != (lon is None):
+        raise HTTPException(status_code=422, detail="Enlem ve boylam birlikte verilmelidir.")
+    if at is not None:
+        origin = {"latitude": lat, "longitude": lon} if lat is not None else None
+        details = google_places.get_place_details(place_id, language=lang, include_place=True, origin=origin)
+        details["place"] = _selected_place(details["place"], at)
+        return details
     if lang == "tr":
         return google_places.get_place_details(place_id)
     return google_places.get_place_details(place_id, language=lang)

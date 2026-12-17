@@ -26,6 +26,8 @@
       manualFallback: "Interactive map could not load. Right-click a spot in Google Maps, copy its coordinates or URL, and paste below.",
       manualAfterAuth: "Google Maps API could not authenticate and offline fallback is active. Copy coordinates or a link from Google Maps and paste below.",
       invalidCoords: "Enter valid latitude, longitude coordinates or paste a Google Maps link.",
+      resolving: "Reading the Google Maps link…",
+      invalidLink: "Could not find a point in this link. Paste its coordinates or pick a point on the map.",
       startingPoint: "Starting point"
     },
     tr: {
@@ -36,6 +38,8 @@
       manualFallback: "Etkileşimli harita yüklenemedi. Google Maps'te bir noktaya sağ tıklayıp koordinatları veya bağlantıyı aşağıya yapıştırın.",
       manualAfterAuth: "Google Maps API doğrulanamadı. Google Maps'ten koordinat veya bağlantı kopyalayıp aşağıya yapıştırın.",
       invalidCoords: "Geçerli enlem, boylam koordinatları girin veya Google Maps bağlantısı yapıştırın.",
+      resolving: "Google Maps bağlantısı okunuyor…",
+      invalidLink: "Bağlantıdan konum alınamadı. Koordinatları yapıştırın veya haritadan seçin.",
       startingPoint: "Başlangıç noktası"
     }
   };
@@ -50,6 +54,7 @@
   let leafletMarker = null;
   let authFailed = false;
   let opening = 0;
+  let linkRequest;
   let lastCenter = countryCenter;
   let lastZoom = 6;
   let statusKey = "loading";
@@ -70,8 +75,7 @@
     return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
   }
 
-  function readCoordinates() {
-    const raw = coordinates.value.trim();
+  function readCoordinates(raw = coordinates.value.trim()) {
     if (!raw) return null;
     for (const pattern of [coordinatePair, googlePinPattern, googleQueryPattern, googleAtPattern]) {
       const match = raw.match(pattern);
@@ -88,6 +92,8 @@
   }
 
   function validate() {
+    linkRequest?.abort();
+    linkRequest = null;
     const valid = Boolean(readCoordinates());
     apply.disabled = !valid;
     validation.textContent = coordinates.value.trim() && !valid ? t("invalidCoords") : "";
@@ -359,7 +365,30 @@
     }
   }
 
-  coordinates.addEventListener("input", validate);
+  coordinates.addEventListener("input", async () => {
+    validate();
+    const match = coordinates.value.trim().match(/^https:\/\/maps\.app\.goo\.gl\/([A-Za-z0-9_-]{5,80})\/?(?:[?#].*)?$/i);
+    if (!match) return;
+    const request = new AbortController();
+    linkRequest = request;
+    coordinates.setAttribute("aria-invalid", "false");
+    validation.textContent = t("resolving");
+    try {
+      const result = await window.TourData.expandMapLink(match[1], request.signal);
+      if (request.signal.aborted) return;
+      const point = readCoordinates(result.url);
+      if (point) {
+        coordinates.value = formatPoint(point.latitude, point.longitude);
+        validate();
+        syncInputToMap();
+        return;
+      }
+    } catch {
+      if (request.signal.aborted) return;
+    }
+    coordinates.setAttribute("aria-invalid", "true");
+    validation.textContent = t("invalidLink");
+  });
   coordinates.addEventListener("change", () => {
     const point = readCoordinates();
     if (point) {
@@ -372,7 +401,10 @@
   document.getElementById("map-form").addEventListener("submit", event => {
     if (!readCoordinates()) event.preventDefault();
   });
-  dialog.addEventListener("close", () => clearPins());
+  dialog.addEventListener("close", () => {
+    linkRequest?.abort();
+    clearPins();
+  });
 
   window.TourMap = {
     setLanguage(lang) {

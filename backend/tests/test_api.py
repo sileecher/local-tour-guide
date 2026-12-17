@@ -139,6 +139,17 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         search.assert_called_once_with("müze", origin=SULTANAHMET, radius_meters=500)
 
+    def test_museum_suggestions_use_primary_types_but_named_search_stays_text(self):
+        nearby = self.mock("google_places.search_nearby", return_value=[])
+        text = self.mock("google_places.search_places", return_value=[])
+        for query in ("Müze", "Museum"):
+            self.client.get("/api/places", params={**ORIGIN, "q": query, "category": "visit"})
+            self.assertTrue(nearby.call_args.kwargs["primary_only"])
+            self.assertIn("museum", nearby.call_args.args[1])
+        text.assert_not_called()
+        self.client.get("/api/places", params={**ORIGIN, "q": "Pera Museum", "category": "visit"})
+        text.assert_called_once()
+
     def test_places_rejects_invalid_radius_and_sort(self):
         nearby = self.mock("google_places.search_nearby")
         for params in (
@@ -246,6 +257,57 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), details)
         get_details.assert_called_once_with("place-123")
+
+    def test_saved_place_is_recalculated_for_each_origin_and_visit_time(self):
+        data = {
+            "id": "museum-1", "displayName": {"text": "Müze"}, "types": ["museum"],
+            "location": SULTANAHMET,
+            "regularOpeningHours": {"periods": [{
+                "open": {"day": 4, "hour": 9}, "close": {"day": 4, "hour": 16},
+            }]},
+        }
+        with patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "test-key"}), \
+                patch("backend.google_places.request_json", return_value=data) as request:
+            for origin, hour, expected_open, distance in (
+                (ORIGIN, "12", True, 0),
+                ({"lat": 41.0155, "lon": 28.9768}, "23", False, 1112),
+                ({}, "16", False, None),
+            ):
+                response = self.client.get("/api/places/museum-1", params={
+                    **origin, "at": f"2026-12-17T{hour}:00",
+                })
+                place = response.json()["place"]
+                self.assertEqual(place["place_id"], "museum-1")
+                self.assertEqual(place["distance_meters"], distance)
+                self.assertIs(place["open_at"], expected_open)
+                self.assertIn("location", request.call_args.kwargs["headers"]["X-Goog-FieldMask"])
+        self.assertEqual(self.client.get("/api/places/museum-1?lat=41").status_code, 422)
+
+    def test_map_link_accepts_only_short_codes_and_google_maps_destinations(self):
+        with patch("backend.google_places.httpx.get") as get:
+            self.assertEqual(self.client.get("/api/map-link?code=bad/path").status_code, 422)
+            get.assert_not_called()
+            response = get.return_value
+            response.is_redirect = True
+            response.headers = {"location": "https://example.com/maps/"}
+            self.assertEqual(self.client.get("/api/map-link?code=abc123").status_code, 404)
+            response.headers = {"location": "https://www.google.com/maps/@41.0,28.9,15z"}
+            link = self.client.get("/api/map-link?code=abc123")
+            self.assertEqual(link.json()["url"], response.headers["location"])
+            get.assert_called_with("https://maps.app.goo.gl/abc123", follow_redirects=False, timeout=6)
+
+    def test_provider_distance_limit_is_actionable_without_returning_the_raw_error(self):
+        with patch.dict(os.environ, {"GEOAPIFY_API_KEY": "test-key"}), \
+                patch("backend._http.HTTPSConnection", autospec=True) as connect:
+            upstream = connect.return_value.getresponse.return_value.__enter__.return_value
+            upstream.status = 400
+            upstream.read.return_value = b'{"message":"Too long distance between locations. test-key"}'
+            response = self.client.get("/api/route", params={
+                "origin_lat": 41, "origin_lon": 29, "destination_lat": 39, "destination_lon": 33,
+            })
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(response.json()["code"], "route_too_long")
+            self.assertNotIn("test-key", response.text)
 
     def test_photo_endpoint_serves_the_image_with_caching_headers(self):
         get_photo = self.mock("google_places.get_place_photo", return_value=("image/jpeg", b"JPEGDATA"))

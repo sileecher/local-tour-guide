@@ -8,6 +8,10 @@ class APIError(RuntimeError):
     """Dış servis isteği başarısız olduğunda yükseltilir."""
 
 
+class RouteTooLong(APIError):
+    """Rota, sağlayıcının bu ulaşım modu için izin verdiği mesafeyi aşıyor."""
+
+
 def require_env(service, name):
     value = os.getenv(name, "").strip()
     if not value:
@@ -31,6 +35,9 @@ def request_json(
     try:
         connection.request(method, path, body=body, headers=request_headers)
         with connection.getresponse() as response:
+            if response.status == 400 and service == "Geoapify" and path.startswith("/v1/routing?"):
+                if b"Too long distance between locations" in response.read(2048):
+                    raise RouteTooLong("Rota bu ulaşım modu için çok uzun.")
             if not 200 <= response.status < 300:
                 raise APIError(f"{service} isteği başarısız (HTTP {response.status}).")
             raw_body = response.read()

@@ -2,6 +2,8 @@ import re
 from math import asin, cos, degrees, radians, sin, sqrt
 from urllib.parse import quote, urlsplit
 
+import httpx
+
 from ._http import APIError, request_bytes, request_json, require_env
 
 SERVICE = "Google Places"
@@ -104,6 +106,7 @@ def search_nearby(
     *,
     language: str = "tr",
     radius_meters: int = SEARCH_RADIUS_METERS,
+    primary_only: bool = False,
 ) -> list[dict]:
     """Verilen türlerdeki yakın mekânları en yakından başlayarak döndür."""
     data = request_json(
@@ -115,7 +118,7 @@ def search_nearby(
             "X-Goog-FieldMask": SEARCH_FIELDS + NEARBY_FIELDS,
         },
         payload={
-            "includedTypes": included_types,
+            ("includedPrimaryTypes" if primary_only else "includedTypes"): included_types,
             "maxResultCount": 20,
             "rankPreference": "DISTANCE",
             "locationRestriction": {
@@ -204,8 +207,14 @@ def _photos(data: dict) -> list[dict]:
     return photos
 
 
-def get_place_details(place_id: str, *, language: str = "tr") -> dict:
+def get_place_details(
+    place_id: str, *, language: str = "tr", include_place: bool = False,
+    origin: dict[str, float] | None = None,
+) -> dict:
     """Seçilen mekânın puanını, saatlerini, yorumlarını, fiyatını, iletişim bilgilerini ve fotoğraflarını döndür."""
+    fields = DETAIL_FIELDS
+    if include_place:
+        fields += ",id,displayName.text,formattedAddress,location,types,primaryTypeDisplayName.text,businessStatus"
     data = request_json(
         SERVICE,
         HOST,
@@ -213,10 +222,10 @@ def get_place_details(place_id: str, *, language: str = "tr") -> dict:
         params=_locale(language),
         headers={
             "X-Goog-Api-Key": require_env(SERVICE, "GOOGLE_PLACES_API_KEY"),
-            "X-Goog-FieldMask": DETAIL_FIELDS,
+            "X-Goog-FieldMask": fields,
         },
     )
-    return {
+    details = {
         "rating": data.get("rating"),
         "user_rating_count": data.get("userRatingCount"),
         "opening_hours": data.get("regularOpeningHours"),
@@ -225,6 +234,27 @@ def get_place_details(place_id: str, *, language: str = "tr") -> dict:
         "website": _url_with_scheme(data.get("websiteUri"), ("http://", "https://")),
         "phone": data.get("nationalPhoneNumber") if isinstance(data.get("nationalPhoneNumber"), str) else None,
         "photos": _photos(data),
+    }
+    if include_place:
+        if not data.get("id") or not data.get("location") or not data.get("displayName", {}).get("text"):
+            raise APIError("Google Places mekân bilgisi eksik.")
+        details["place"] = _place_summary(data, origin)
+    return details
+
+
+def _place_summary(place: dict, origin: dict[str, float] | None) -> dict:
+    coordinates = place["location"]
+    return {
+        "place_id": place["id"],
+        "name": place["displayName"]["text"],
+        "address": place.get("formattedAddress"),
+        "location": coordinates,
+        "distance_meters": round(_distance_meters(origin, coordinates)) if origin is not None else None,
+        "type": place.get("primaryTypeDisplayName", {}).get("text"),
+        "types": place.get("types", []),
+        "rating": place.get("rating"),
+        "opening_hours": place.get("regularOpeningHours"),
+        "business_status": place.get("businessStatus"),
     }
 
 
@@ -261,19 +291,21 @@ def resolve_place(
             continue
         if place.get("businessStatus") in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY", "FUTURE_OPENING"}:
             continue
-        distance = round(_distance_meters(origin, coordinates)) if origin is not None else None
-        return {
-            "place_id": place["id"],
-            "name": place["displayName"]["text"],
-            "address": place.get("formattedAddress"),
-            "location": coordinates,
-            "distance_meters": distance,
-            "type": place.get("primaryTypeDisplayName", {}).get("text"),
-            "types": place.get("types", []),
-            "rating": place.get("rating"),
-            "opening_hours": place.get("regularOpeningHours"),
-            "business_status": place.get("businessStatus"),
-        }
+        return _place_summary(place, origin)
+    return None
+
+
+def expand_map_link(code: str) -> str | None:
+    """Google'ın yönlendirme hedefini, hedefe istek göndermeden oku."""
+    try:
+        response = httpx.get(
+            f"https://maps.app.goo.gl/{code}", follow_redirects=False, timeout=6,
+        )
+    except httpx.RequestError:
+        raise APIError("Google Maps bağlantısı alınamadı.") from None
+    target = response.headers.get("location", "")
+    if response.is_redirect and target.startswith(("https://www.google.com/maps/", "https://maps.google.com/")):
+        return target
     return None
 
 
