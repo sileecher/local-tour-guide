@@ -1,4 +1,54 @@
-# local-tour-guide
+# Location-Based AI-Powered Personal Tour Guide
+
+*Local Tour Guide* is a web app that helps you choose a nearby place in Türkiye for a specific day and hour. Group 7 built it as the final project for **SENG 461 – Web Programming with Python and Git**.
+
+## Purpose
+
+Choosing where to go often means checking a map, opening hours, weather forecasts and reviews separately. Local Tour Guide brings them together on one page. Enter where you are, what you want to do and when you plan to go. The app shows nearby places, travel times, the forecast for your chosen hour and AI-powered suggestions.
+
+## Scope
+
+- Find places to eat, shop or visit within a search radius of 1–10 km in Türkiye.
+- Set your starting point using your browser’s location, a map pin or a typed area name.
+- Choose a day and hour within the next 7 days. The app excludes places known to be closed at that time.
+- View ratings, reviews, photos, opening hours, contact details and the hourly forecast.
+- Get walking, cycling or driving directions for a single destination or a route with several stops.
+- Ask Gemini for a visit tip or chat with it to find a place.
+- Use the app in Turkish or English on desktop or mobile.
+
+The app has no user accounts or database. Saved places and chat history stay in your browser.
+
+## How to use
+
+1. Follow the instructions in [Run locally](#run-locally) and open the app in your browser.
+2. Set your starting point, choose **Eat**, **Shop** or **Visit**, and pick a day and hour.
+3. Click **Search**, then select a place from the list or the map to see its details.
+4. Open directions, add the place to your mini route or click **Ask Gemini Guide** for suggestions.
+
+## Technologies
+
+| Part | Technologies |
+| --- | --- |
+| Backend | Python, FastAPI, Pydantic |
+| Frontend | HTML, CSS, JavaScript, Bootstrap 5, Leaflet |
+| External services | Google Places, Google Maps, Geoapify, Open-Meteo, Gemini |
+| Tests | Python `unittest` |
+
+## Project structure
+
+```text
+backend/         FastAPI app and one module per external service
+backend/tests/   API and integration tests
+frontend/        Web page, styles and JavaScript
+```
+
+## Team – Group 7
+
+- Rüveyda Ersan
+- Eda Orhan
+- Mustafa Gökay Tanır
+
+Explore the project’s development history through its [commits](https://github.com/sileecher/local-tour-guide/commits/main), [pull requests](https://github.com/sileecher/local-tour-guide/pulls?q=is%3Apr) and [issues](https://github.com/sileecher/local-tour-guide/issues?q=is%3Aissue).
 
 ## Run locally
 
