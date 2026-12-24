@@ -1,8 +1,9 @@
 from ._http import APIError, request_json
+from .settings import visit_timezone
 
 
 def get_hourly_forecast(latitude: float, longitude: float) -> list[dict]:
-    """İstanbul yerel saatiyle saatlik hava durumu tahminini döndür."""
+    """Seçilen yerin yerel saatiyle saatlik hava durumu tahminini döndür."""
     data = request_json(
         "Open-Meteo",
         "api.open-meteo.com",
@@ -12,7 +13,7 @@ def get_hourly_forecast(latitude: float, longitude: float) -> list[dict]:
             "longitude": longitude,
             "hourly": "temperature_2m,precipitation_probability,weather_code,wind_speed_10m,is_day",
             "temperature_unit": "celsius",
-            "timezone": "Europe/Istanbul",
+            "timezone": visit_timezone() or "auto",
         },
     )
     try:

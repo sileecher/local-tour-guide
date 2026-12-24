@@ -39,7 +39,7 @@ class APITests(unittest.TestCase):
         response = self.client.get("/api/location", params={"q": "Sultanahmet, İstanbul"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), SULTANAHMET)
-        geocode.assert_called_once_with("Sultanahmet, İstanbul")
+        geocode.assert_called_once_with("Sultanahmet, İstanbul", language="tr")
 
     def test_unknown_location_returns_404(self):
         self.mock("geoapify.geocode_location", return_value=None)
@@ -54,9 +54,31 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.json(), [{
             "place_id": "place-123", "name": "Sultanahmet Camii",
             "address": "Sultanahmet, Fatih/İstanbul", "location": SULTANAHMET,
-            "distance_meters": 23, "type": "Cami", "rating": 4.7, "open_at": None,
+            "distance_meters": 23, "type": "Cami", "rating": 4.7, "open_at": None, "timezone": None,
         }])
         search.assert_called_once_with("İstanbul camileri", origin=SULTANAHMET, radius_meters=6000)
+
+    def test_foreign_visit_uses_the_same_local_hour_in_search_and_details(self):
+        paris = {"latitude": 48.86, "longitude": 2.33}
+        place = {
+            **PLACE, "place_id": "paris", "name": "Musée", "location": paris, "types": ["museum"],
+            "timezone": "Europe/Paris", "opening_hours": {"periods": [{
+                "open": {"day": 4, "hour": 10}, "close": {"day": 4, "hour": 11},
+            }]},
+        }
+        self.mock("google_places.search_nearby", return_value=[place])
+        self.mock("google_places.get_place_details", side_effect=lambda *args, **kwargs: {"place": place})
+        for hour, is_open in ((10, True), (11, False)):
+            at = f"2026-12-24T{hour}:00"
+            results = self.client.get("/api/places", params={
+                "lat": 48.86, "lon": 2.33, "category": "visit", "at": at,
+            }).json()
+            self.assertEqual(len(results), int(is_open))
+            if is_open:
+                self.assertEqual(results[0]["timezone"], "Europe/Paris")
+            detail = self.client.get("/api/places/paris", params={"at": at}).json()["place"]
+            self.assertEqual(detail["timezone"], "Europe/Paris")
+            self.assertIs(detail["open_at"], is_open)
 
     def test_places_filters_category_and_hours_across_the_week_boundary(self):
         overnight = {"periods": [{
@@ -232,7 +254,7 @@ class APITests(unittest.TestCase):
                     self.assertEqual(distances, sorted(distances))
 
     def test_reverse_location_returns_label(self):
-        reverse = self.mock("geoapify.reverse_geocode", return_value="Kızılay, Ankara")
+        reverse = self.mock("geoapify.reverse_geocode", return_value={"label": "Kızılay, Ankara"})
         response = self.client.get("/api/reverse-location", params={**ORIGIN, "lang": "en"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"label": "Kızılay, Ankara"})
@@ -597,6 +619,17 @@ class APITests(unittest.TestCase):
         self.assertEqual(data["recommendations"][0]["category"], "eat")
         chat_mock.assert_called_once()
         self.assertIn("Eski Restoran", chat_mock.call_args.kwargs["system_instruction"])
+
+    def test_chat_uses_destination_instead_of_interface_language(self):
+        chat = self.mock("gemini.generate_chat", return_value="ok")
+        for lang in ("en", "tr"):
+            body = {"messages": [{"role": "user", "text": "London?"}], "lang": lang}
+            for scope in ("global", "country"):
+                with patch.dict(os.environ, {"SEARCH_SCOPE": scope, "DEFAULT_COUNTRY": "GB"}):
+                    self.assertEqual(self.client.post("/api/chat", json=body).status_code, 200)
+                    prompt = chat.call_args.kwargs["system_instruction"]
+                    self.assertNotIn("Türkiye", prompt)
+                    self.assertEqual("GB" in prompt, scope == "country")
 
     def test_chat_endpoint_falls_back_gracefully_on_plain_text(self):
         self.mock("gemini.generate_chat", return_value="Merhaba, nasıl yardımcı olabilirim?")

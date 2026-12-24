@@ -5,16 +5,16 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from ._http import APIError, request_bytes, request_json, require_env
+from .settings import search_country, visit_timezone
 
 SERVICE = "Google Places"
 HOST = "places.googleapis.com"
-LOCALE = {"languageCode": "tr", "regionCode": "TR"}
 SEARCH_FIELDS = (
     "places.id,places.displayName.text,places.formattedAddress,"
     "places.location,places.addressComponents"
 )
 NEARBY_FIELDS = (
-    ",places.types,places.primaryTypeDisplayName.text,places.rating,"
+    ",places.types,places.primaryTypeDisplayName.text,places.rating,places.timeZone,"
     "places.regularOpeningHours.periods,places.businessStatus"
 )
 DETAIL_FIELDS = (
@@ -66,7 +66,23 @@ def _distance_meters(origin: dict[str, float], destination: dict[str, float]) ->
 
 
 def _locale(language: str = "tr") -> dict[str, str]:
-    return {"languageCode": language, "regionCode": "TR"}
+    country = search_country()
+    return {"languageCode": language, **({"regionCode": country} if country else {})}
+
+
+def _text_query(query: str) -> str:
+    country = search_country()
+    if not country:
+        return query
+    return f"{query}, {'Türkiye' if country == 'TR' else country}"
+
+
+def _matches_country(place: dict, country: str | None) -> bool:
+    # regionCode influences formatting and ranking. Enforce the optional filter here.
+    return country is None or any(
+        part.get("shortText") == country and "country" in part.get("types", [])
+        for part in place.get("addressComponents", [])
+    )
 
 
 def search_places(
@@ -76,9 +92,9 @@ def search_places(
     language: str = "tr",
     radius_meters: int = SEARCH_RADIUS_METERS,
 ) -> list[dict]:
-    """Türkiye'deki eşleşmeleri, konum verilirse en yakın olanlardan başlayarak döndür."""
+    """Konum verilirse en yakın eşleşmelerden başlayarak döndür."""
     fields = SEARCH_FIELDS
-    payload = {"textQuery": f"{query}, Türkiye", **_locale(language)}
+    payload = {"textQuery": _text_query(query), **_locale(language)}
     if origin is not None:
         fields += NEARBY_FIELDS
         payload.update(
@@ -134,14 +150,10 @@ def _results(
     data: dict, origin: dict[str, float] | None, radius_meters: int = SEARCH_RADIUS_METERS
 ) -> list[dict]:
     results = []
+    country = search_country()
     for place in data.get("places", []):
-        # regionCode yanıtı yerelleştirir. Ülkeyi adres bileşeninden doğrula.
-        in_turkey = any(
-            part.get("shortText") == "TR" and "country" in part.get("types", [])
-            for part in place.get("addressComponents", [])
-        )
         coordinates = place.get("location")
-        if not in_turkey or not coordinates:
+        if not coordinates or not _matches_country(place, country):
             continue
         result = {
             "place_id": place["id"],
@@ -160,6 +172,7 @@ def _results(
                 rating=place.get("rating"),
                 opening_hours=place.get("regularOpeningHours"),
                 business_status=place.get("businessStatus"),
+                timezone=visit_timezone((place.get("timeZone") or {}).get("id")),
             )
         results.append(result)
 
@@ -214,7 +227,7 @@ def get_place_details(
     """Seçilen mekânın puanını, saatlerini, yorumlarını, fiyatını, iletişim bilgilerini ve fotoğraflarını döndür."""
     fields = DETAIL_FIELDS
     if include_place:
-        fields += ",id,displayName.text,formattedAddress,location,types,primaryTypeDisplayName.text,businessStatus"
+        fields += ",id,displayName.text,formattedAddress,location,types,primaryTypeDisplayName.text,businessStatus,timeZone"
     data = request_json(
         SERVICE,
         HOST,
@@ -255,15 +268,16 @@ def _place_summary(place: dict, origin: dict[str, float] | None) -> dict:
         "rating": place.get("rating"),
         "opening_hours": place.get("regularOpeningHours"),
         "business_status": place.get("businessStatus"),
+        "timezone": visit_timezone((place.get("timeZone") or {}).get("id")),
     }
 
 
 def resolve_place(
     query: str, *, origin: dict[str, float] | None = None, language: str = "tr"
 ) -> dict | None:
-    """Sohbetten seçilen tek bir mekânı Türkiye genelinde veya konum öncelikli bul."""
+    """Sohbetten seçilen mekânı, varsa başlangıç konumuna öncelik vererek bul."""
     payload: dict = {
-        "textQuery": f"{query}, Türkiye",
+        "textQuery": _text_query(query),
         "maxResultCount": 5,
         **_locale(language),
     }
@@ -281,13 +295,10 @@ def resolve_place(
         },
         payload=payload,
     )
+    country = search_country()
     for place in data.get("places", []):
-        in_turkey = any(
-            part.get("shortText") == "TR" and "country" in part.get("types", [])
-            for part in place.get("addressComponents", [])
-        )
         coordinates = place.get("location")
-        if not in_turkey or not coordinates:
+        if not coordinates or not _matches_country(place, country):
             continue
         if place.get("businessStatus") in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY", "FUTURE_OPENING"}:
             continue

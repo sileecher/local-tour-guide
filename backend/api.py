@@ -15,8 +15,10 @@ from pydantic import BaseModel, Field, NaiveDatetime
 
 from . import gemini, geoapify, google_places, open_meteo
 from ._http import APIError, RouteTooLong
+from .settings import search_country
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+search_country()  # Reject invalid search restrictions at startup.
 
 app = FastAPI(title="Local Tour Guide API")
 
@@ -255,9 +257,9 @@ def map_link(code: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{5,80}$")]) -> d
 
 
 @app.get("/api/location")
-def location(q: SearchText) -> dict:
+def location(q: SearchText, lang: Language = "tr") -> dict:
     """Aranan yerin koordinatlarını döndür."""
-    coordinates = geoapify.geocode_location(q)
+    coordinates = geoapify.geocode_location(q, language=lang)
     if coordinates is None:
         raise HTTPException(status_code=404, detail="Konum bulunamadı.")
     return coordinates
@@ -266,8 +268,7 @@ def location(q: SearchText) -> dict:
 @app.get("/api/reverse-location")
 def reverse_location(lat: Latitude, lon: Longitude, lang: Language = "tr") -> dict[str, str | None]:
     """Koordinat için okunabilir semt/ilçe etiketi döndür."""
-    label = geoapify.reverse_geocode(lat, lon, language=lang)
-    return {"label": label}
+    return geoapify.reverse_geocode(lat, lon, language=lang)
 
 
 @app.get("/api/places")
@@ -283,7 +284,7 @@ def places(
 ) -> list[dict]:
     """Eşleşen yakın mekânları mesafeye veya puana göre sırala."""
     if at is not None and at.tzinfo is not None:
-        raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
+        raise HTTPException(status_code=422, detail="Ziyaret saatini mekânın yerel saatiyle girin.")
     if q is None and category is None:
         raise HTTPException(status_code=422, detail="Bir arama metni veya kategori girin.")
 
@@ -320,6 +321,7 @@ def places(
                 "type": place["type"],
                 "rating": place["rating"],
                 "open_at": is_open,
+                "timezone": place.get("timezone"),
             })
     if sort == "rating":
         # Puansız mekânlar sona; eşit puanda yakın olan önce gelir.
@@ -339,7 +341,7 @@ def resolve_place(
 ) -> dict:
     """Sohbetten veya isimle seçilen tek bir mekânın ayrıntılı özetini döndür."""
     if at is not None and at.tzinfo is not None:
-        raise HTTPException(status_code=422, detail="Ziyaret saatini İstanbul yerel saatiyle girin.")
+        raise HTTPException(status_code=422, detail="Ziyaret saatini mekânın yerel saatiyle girin.")
     if (lat is None) != (lon is None):
         raise HTTPException(status_code=422, detail="Enlem ve boylam birlikte verilmelidir.")
 
@@ -361,6 +363,7 @@ def _selected_place(place: dict, at: datetime | None) -> dict:
         "type": place["type"],
         "rating": place["rating"],
         "open_at": False if closed else _open_at(place["opening_hours"], at),
+        "timezone": place.get("timezone"),
         "category": _infer_category(place["types"]),
     }
 
@@ -449,7 +452,7 @@ def visit_tip(visit: VisitTipRequest) -> dict[str, str]:
     if language == "en":
         prompt = (
             "Write a practical preparation tip in English in at most two short sentences for the selected visit. "
-            "Category eat is dining, shop is shopping, visit is sightseeing. Time is Türkiye local time. "
+            "Category eat is dining, shop is shopping, visit is sightseeing. Use the local time at the venue. "
             "Use the provided place type, walking duration, or weather forecast if helpful. "
             "Do not guess missing details or invent opening hours, prices, or events.\n"
             f"Visit data: {context}"
@@ -458,7 +461,7 @@ def visit_tip(visit: VisitTipRequest) -> dict[str, str]:
 
     prompt = (
         "Seçilen ziyaret için Türkçe, en fazla iki kısa cümleyle pratik bir hazırlık önerisi yaz. "
-        "Kategori eat ise yeme içme, shop ise alışveriş, visit ise gezidir. Saat Türkiye yerel saatidir. "
+        "Kategori eat ise yeme içme, shop ise alışveriş, visit ise gezidir. Ziyaret saati mekânın yerel saatidir. "
         "Verilen mekân türü, yürüyüş süresi veya hava tahminini yararlıysa kullan. "
         "Eksik verileri tahmin etme. Verilmeyen mekân adı, çalışma saati, fiyat veya etkinlik uydurma.\n"
         f"Ziyaret verileri: {context}"
@@ -482,33 +485,38 @@ def chat(body: ChatRequest) -> dict:
         '{"place_id": null, "name": "...", "search_query": "...", "category": "eat|shop|visit", "reason": "..."}'
         "]}"
     )
+    country = search_country()
     if body.lang == "en":
+        scope = f"Only recommend places in country code {country}. " if country else ""
         instruction = (
-            "You are Local Tour Guide, a friendly, concise personal travel assistant for Türkiye. "
+            f"You are Local Tour Guide, a concise travel assistant. {scope}"
+            "Use the requested destination or the provided origin. Interpret visit times in local time. "
             "Respond ONLY with valid JSON matching this exact shape: "
             f"{schema_hint}\n"
             "Rules:\n"
             "- Write reply and reason in English, concisely (2-4 sentences).\n"
             "- Never recommend any place listed in already_visited_in_session.\n"
-            "- If the user asks for options or decides on a venue (either from current_results or any real venue in Türkiye), "
+            "- If the user asks for options or decides on a venue (either from current_results or another real venue), "
             "put up to 3 concrete venues in recommendations (put the user's chosen venue first).\n"
             "- If a recommendation matches a place in current_results, copy its exact place_id; otherwise set place_id to null "
-            "and provide a clear search_query including the neighborhood/city (e.g. 'Balıkçı Sabahattin Sultanahmet İstanbul').\n"
+            "and provide a clear search_query including the city and country.\n"
             "- If the user is just greeting or not asking for a venue yet, set recommendations to [].\n"
             f"Current app context: {context_json}"
         )
     else:
+        scope = f"Yalnızca ülke kodu {country} olan yerleri öner. " if country else ""
         instruction = (
-            "Sen Local Tour Guide uygulamasının samimi ve öz yerel gezi rehberisin (Türkiye odaklı). "
+            f"Sen Local Tour Guide uygulamasının yerel gezi rehberisin. {scope}"
+            "Kullanıcının istediği bölgeyi veya başlangıç konumunu esas al. Saatler mekânın yerel saatidir. "
             "YALNIZCA şu JSON biçiminde geçerli bir yanıt ver: "
             f"{schema_hint}\n"
             "Kurallar:\n"
             "- reply ve reason alanlarını Türkçe ve kısa (2-4 cümle) yaz.\n"
             "- already_visited_in_session listesindeki yerleri ASLA tekrar önerme.\n"
-            "- Kullanıcı öneri istediğinde veya bir mekâna karar verdiğinde (current_results içinden ya da Türkiye'deki herhangi gerçek bir mekân), "
+            "- Kullanıcı öneri istediğinde veya bir mekâna karar verdiğinde (current_results içinden ya da başka bir gerçek mekân), "
             "en fazla 3 somut mekânı recommendations dizisine ekle (kullanıcının karar verdiği mekânı ilk sıraya koy).\n"
             "- Öneri current_results içindeki bir mekânla eşleşiyorsa onun tam place_id değerini yaz; değilse place_id null olsun "
-            "ve search_query alanına semt/şehir içeren net bir arama yaz (ör. 'Balıkçı Sabahattin Sultanahmet İstanbul').\n"
+            "ve search_query alanına şehir ve ülke içeren net bir arama yaz.\n"
             "- Kullanıcı yalnızca selam veriyorsa veya henüz mekân konuşulmuyorsa recommendations boş dizi [] olsun.\n"
             f"Güncel uygulama bağlamı: {context_json}"
         )

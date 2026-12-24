@@ -31,6 +31,43 @@ class IntegrationTests(unittest.TestCase):
         self.response.status = status
         self.response.read.return_value = json.dumps(data).encode("utf-8")
 
+    def test_invalid_country_setting_does_not_silently_enable_global_search(self):
+        with patch.dict(os.environ, {"SEARCH_SCOPE": "country", "DEFAULT_COUNTRY": "XYZ"}):
+            with self.assertRaises(ValueError):
+                geoapify.geocode_location("Paris")
+        self.connect.assert_not_called()
+
+    def test_global_search_and_chat_keep_foreign_places_without_country_suffix(self):
+        point = {"latitude": 35.66, "longitude": 139.7}
+        place = {
+            "id": "tokyo", "displayName": {"text": "Tokyo Cafe"}, "location": point,
+            "addressComponents": [{"types": ["country"], "shortText": "JP"}],
+            "timeZone": {"id": "Asia/Tokyo"},
+        }
+        self.respond({"places": [place]})
+        self.assertEqual(google_places.search_places("Tokyo Cafe")[0]["place_id"], "tokyo")
+        body = json.loads(self.connection.request.call_args.kwargs["body"])
+        self.assertEqual(body, {"textQuery": "Tokyo Cafe", "languageCode": "tr"})
+        self.assertEqual(google_places.search_nearby(point, ["cafe"])[0]["timezone"], "Asia/Tokyo")
+        resolved = google_places.resolve_place("Tokyo Cafe", origin=point)
+        self.assertEqual(resolved["timezone"], "Asia/Tokyo")
+        body = json.loads(self.connection.request.call_args.kwargs["body"])
+        self.assertEqual(body["textQuery"], "Tokyo Cafe")
+        self.assertNotIn("regionCode", body)
+
+    def test_configurable_country_filters_text_nearby_and_chat(self):
+        point = {"latitude": 48.85, "longitude": 2.35}
+        self.respond({"places": [
+            {"id": code, "displayName": {"text": code}, "location": point,
+             "addressComponents": [{"types": ["country"], "shortText": code}]}
+            for code in ("TR", "FR")
+        ]})
+        with patch.dict(os.environ, {"SEARCH_SCOPE": "country", "DEFAULT_COUNTRY": "fr"}):
+            self.assertEqual([p["place_id"] for p in google_places.search_places("cafe", origin=point)], ["FR"])
+            self.assertEqual([p["place_id"] for p in google_places.search_nearby(point, ["cafe"])], ["FR"])
+            self.assertEqual(google_places.resolve_place("cafe")["place_id"], "FR")
+
+    @patch.dict(os.environ, {"SEARCH_SCOPE": "country"})
     def test_search_places_returns_only_turkish_results(self):
         place = {
             "id": "place-123",
@@ -86,6 +123,7 @@ class IntegrationTests(unittest.TestCase):
             self.assertLess(rectangle["low"][coordinate], value)
             self.assertGreater(rectangle["high"][coordinate], value)
 
+    @patch.dict(os.environ, {"SEARCH_SCOPE": "country"})
     def test_search_nearby_uses_place_types_around_the_origin(self):
         place = {
             "displayName": {"text": "Kafe"},
@@ -153,7 +191,7 @@ class IntegrationTests(unittest.TestCase):
             "price_level": None, "website": None, "phone": None, "photos": [],
         })
         args, kwargs = self.connection.request.call_args
-        self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=tr&regionCode=TR"))
+        self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=tr"))
         self.assertEqual(kwargs["headers"]["X-Goog-FieldMask"],
                          "rating,userRatingCount,regularOpeningHours,reviews,"
                          "priceLevel,websiteUri,nationalPhoneNumber,photos")
@@ -320,6 +358,17 @@ class IntegrationTests(unittest.TestCase):
             google_places.get_place_photo(self.PHOTO, 800)
         self.assertNotIn("test-places-key", str(error.exception))
 
+    def test_global_lookup_includes_time_zone_and_no_country_filter(self):
+        self.respond({"results": [{"lat": 48.85, "lon": 2.35, "timezone": {"name": "Europe/Paris"}}]})
+        self.assertEqual(geoapify.geocode_location("Paris, France", language="en"), {
+            "latitude": 48.85, "longitude": 2.35, "timezone": "Europe/Paris",
+        })
+        params = parse_qs(urlsplit(self.connection.request.call_args.args[1]).query)
+        self.assertNotIn("filter", params)
+        self.assertEqual(params["lang"], ["en"])
+        self.assertEqual(geoapify.reverse_geocode(48.85, 2.35)["timezone"], "Europe/Paris")
+
+    @patch.dict(os.environ, {"SEARCH_SCOPE": "country"})
     def test_geocoding_returns_coordinates(self):
         self.respond({"results": [{"lat": 41.0055, "lon": 28.9768}]})
         self.assertEqual(geoapify.geocode_location("Sultanahmet, İstanbul"), SULTANAHMET)
@@ -332,7 +381,7 @@ class IntegrationTests(unittest.TestCase):
 
     def test_reverse_geocoding_builds_readable_label(self):
         self.respond({"results": [{"suburb": "Kızılay", "city": "Ankara"}]})
-        self.assertEqual(geoapify.reverse_geocode(39.9208, 32.8541, language="en"), "Kızılay, Ankara")
+        self.assertEqual(geoapify.reverse_geocode(39.9208, 32.8541, language="en"), {"label": "Kızılay, Ankara"})
         method, url = self.connection.request.call_args.args
         self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/geocode/reverse"))
         self.assertEqual(parse_qs(urlsplit(url).query), {
@@ -453,7 +502,19 @@ class IntegrationTests(unittest.TestCase):
                     "distance_meters": 620, "duration_minutes": 7.5,
                 })
 
-    def test_forecast_uses_istanbul_time_without_api_key(self):
+    def test_explicit_time_zone_applies_to_location_and_forecast(self):
+        with patch.dict(os.environ, {"TIMEZONE": "Europe/Paris"}):
+            self.respond({"results": [{"lat": 48.85, "lon": 2.35}]})
+            self.assertEqual(geoapify.geocode_location("Paris")["timezone"], "Europe/Paris")
+            self.respond({"hourly": {
+                "time": [], "temperature_2m": [], "precipitation_probability": [],
+                "weather_code": [], "wind_speed_10m": [], "is_day": [],
+            }})
+            self.assertEqual(open_meteo.get_hourly_forecast(48.85, 2.35), [])
+            params = parse_qs(urlsplit(self.connection.request.call_args.args[1]).query)
+            self.assertEqual(params["timezone"], ["Europe/Paris"])
+
+    def test_forecast_uses_destination_time_without_api_key(self):
         self.respond({"hourly": {
             "time": ["2026-11-29T10:00", "2026-11-29T11:00"],
             "temperature_2m": [12.5, 13],
@@ -477,7 +538,7 @@ class IntegrationTests(unittest.TestCase):
         method, url = self.connection.request.call_args.args
         self.assertEqual((method, urlsplit(url).path), ("GET", "/v1/forecast"))
         self.assertEqual(parse_qs(urlsplit(url).query), {
-            "latitude": ["41.0055"], "longitude": ["28.9768"], "timezone": ["Europe/Istanbul"],
+            "latitude": ["41.0055"], "longitude": ["28.9768"], "timezone": ["auto"],
             "hourly": ["temperature_2m,precipitation_probability,weather_code,wind_speed_10m,is_day"],
             "temperature_unit": ["celsius"],
         })
@@ -505,7 +566,7 @@ class IntegrationTests(unittest.TestCase):
         self.respond({})
         google_places.get_place_details("place-123", language="en")
         args = self.connection.request.call_args.args
-        self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=en&regionCode=TR"))
+        self.assertEqual(args, ("GET", "/v1/places/place-123?languageCode=en"))
 
     def test_gemini_chat_and_fallback_model_on_503(self):
         with patch.dict(os.environ, {"GEMINI_FALLBACK_MODEL": "backup-flash"}):
@@ -533,6 +594,7 @@ class IntegrationTests(unittest.TestCase):
                 "/v1beta/models/backup-flash:generateContent",
             ])
 
+    @patch.dict(os.environ, {"SEARCH_SCOPE": "country"})
     def test_resolve_place_returns_first_operational_turkish_place(self):
         self.respond({"places": [
             {

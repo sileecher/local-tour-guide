@@ -19,7 +19,7 @@
   var onSelect = function () {};
   var labels = { origin: "Starting point" };
   var selectedId = null;
-  var DEFAULT_CENTER = [39.9208, 32.8541];
+  var DEFAULT_CENTER = [24, 12];
 
   function available() {
     return Boolean(L);
@@ -27,7 +27,7 @@
 
   function ensureMap(container) {
     if (map || !available() || !container) { return Boolean(map); }
-    map = L.map(container, { zoomControl: true }).setView(DEFAULT_CENTER, 13);
+    map = L.map(container, { zoomControl: true }).setView(DEFAULT_CENTER, 2);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: "&copy; OpenStreetMap contributors"

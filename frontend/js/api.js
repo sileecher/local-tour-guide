@@ -61,9 +61,9 @@
       return get("/map-link", { code }, signal);
     },
 
-    async findArea(query, signal) {
+    async findArea(query, language, signal) {
       try {
-        return await get("/location", { q: query }, signal);
+        return await get("/location", { q: query, lang: language }, signal);
       } catch (error) {
         if (error.status === 404) return null;
         throw error;
@@ -77,7 +77,7 @@
           { lat: point.latitude, lon: point.longitude, lang: lang || "tr" },
           signal
         );
-        return res.label || null;
+        return res;
       } catch {
         return null;
       }

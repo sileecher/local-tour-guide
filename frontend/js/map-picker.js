@@ -9,7 +9,7 @@
   const coordinates = document.getElementById("map-coordinates");
   const validation = document.getElementById("map-coordinate-error");
   const apply = document.getElementById("map-apply");
-  const countryCenter = { lat: 39.0, lng: 35.0 };
+  const worldCenter = { lat: 24, lng: 12 };
 
   const decimal = "[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
   const coordinatePair = new RegExp("^\\(?\\s*(" + decimal + ")\\s*[,\\s]\\s*(" + decimal + ")\\s*\\)?$");
@@ -55,8 +55,8 @@
   let authFailed = false;
   let opening = 0;
   let linkRequest;
-  let lastCenter = countryCenter;
-  let lastZoom = 6;
+  let lastCenter = worldCenter;
+  let lastZoom = 2;
   let statusKey = "loading";
 
   function t(key) {
@@ -237,8 +237,7 @@
               key,
               loading: "async",
               callback: "tourGuideMapsLoaded",
-              v: "quarterly",
-              region: "TR"
+              v: "quarterly"
             });
             window.tourGuideMapsLoaded = () => {
               delete window.tourGuideMapsLoaded;
@@ -417,8 +416,8 @@
 
     choose(origin) {
       if (dialog.open) return Promise.resolve(null);
-      const center = origin ? { lat: origin.latitude, lng: origin.longitude } : countryCenter;
-      const zoom = origin ? 14 : 6;
+      const center = origin ? { lat: origin.latitude, lng: origin.longitude } : worldCenter;
+      const zoom = origin ? 14 : 2;
       lastCenter = center;
       lastZoom = zoom;
 

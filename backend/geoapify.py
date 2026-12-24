@@ -1,19 +1,21 @@
 from ._http import request_json, require_env
+from .settings import search_country, visit_timezone
 
 SERVICE = "Geoapify"
 HOST = "api.geoapify.com"
 
 
-def geocode_location(query: str) -> dict[str, float] | None:
-    """Türkiye içindeki en iyi adres eşleşmesinin koordinatlarını döndür."""
+def geocode_location(query: str, *, language: str = "tr") -> dict | None:
+    """Aranan adresin koordinatlarını ve yerel saat dilimini döndür."""
+    country = search_country()
     data = request_json(
         SERVICE,
         HOST,
         "/v1/geocode/search",
         params={
             "text": query,
-            "lang": "tr",
-            "filter": "countrycode:tr",
+            "lang": language,
+            **({"filter": f"countrycode:{country.lower()}"} if country else {"bias": "countrycode:none"}),
             "limit": 1,
             "format": "json",
             "apiKey": require_env(SERVICE, "GEOAPIFY_API_KEY"),
@@ -22,10 +24,16 @@ def geocode_location(query: str) -> dict[str, float] | None:
     results = data.get("results", [])
     if not results:
         return None
-    return {"latitude": results[0]["lat"], "longitude": results[0]["lon"]}
+    item = results[0]
+    return {"latitude": item["lat"], "longitude": item["lon"], **_timezone(item)}
 
 
-def reverse_geocode(latitude: float, longitude: float, *, language: str = "tr") -> str | None:
+def _timezone(item: dict) -> dict:
+    zone = visit_timezone((item.get("timezone") or {}).get("name"))
+    return {"timezone": zone} if zone else {}
+
+
+def reverse_geocode(latitude: float, longitude: float, *, language: str = "tr") -> dict:
     """Koordinat için okunabilir kısa konum etiketi döndür."""
     data = request_json(
         SERVICE,
@@ -42,7 +50,7 @@ def reverse_geocode(latitude: float, longitude: float, *, language: str = "tr") 
     )
     results = data.get("results", [])
     if not results:
-        return None
+        return {"label": None}
     item = results[0]
     parts = [
         part for part in (
@@ -51,11 +59,8 @@ def reverse_geocode(latitude: float, longitude: float, *, language: str = "tr") 
         )
         if part
     ]
-    if parts:
-        # Remove consecutive duplicates (e.g. district == city)
-        unique = list(dict.fromkeys(parts))
-        return ", ".join(unique)
-    return item.get("formatted") or item.get("address_line1")
+    label = ", ".join(dict.fromkeys(parts)) or item.get("formatted") or item.get("address_line1")
+    return {"label": label, **_timezone(item)}
 
 
 def _route_geometry(feature: dict) -> list[list[float]] | None:

@@ -29,7 +29,7 @@
       hourAria: "Hour",
       today: "Today",
       tomorrow: "Tomorrow",
-      visitDay: function (day) { return day + " · Türkiye time"; },
+      localTime: "Local time",
       queryLabel: "Looking for something specific?",
       queryPlaceholder: "Cafe, bookstore, museum...",
       searchBtn: "Search",
@@ -87,8 +87,7 @@
       straightLineDistance: "Straight-line distance",
       regularHours: "Regular opening hours",
       priceLabel: "Price",
-      priceFree: "Free",
-      priceAria: function (n) { return "Price level " + n + " of 4"; },
+      priceLevels: ["Free", "Inexpensive", "Moderate", "Expensive", "Very expensive"],
       phoneLabel: "Phone",
       websiteLabel: "Website",
       photoBy: function (name) { return "Photo: " + name; },
@@ -184,7 +183,7 @@
       hourAria: "Saat",
       today: "Bugün",
       tomorrow: "Yarın",
-      visitDay: function (day) { return day + " · Türkiye saati"; },
+      localTime: "Yerel saat",
       queryLabel: "Özel bir şey mi arıyorsun?",
       queryPlaceholder: "Kafe, kitapçı, müze...",
       searchBtn: "Ara",
@@ -242,8 +241,7 @@
       straightLineDistance: "Kuş uçuşu mesafe",
       regularHours: "Çalışma saatleri",
       priceLabel: "Fiyat",
-      priceFree: "Ücretsiz",
-      priceAria: function (n) { return "Fiyat seviyesi 4 üzerinden " + n; },
+      priceLevels: ["Ücretsiz", "Uygun", "Orta", "Pahalı", "Çok pahalı"],
       phoneLabel: "Telefon",
       websiteLabel: "Web sitesi",
       photoBy: function (name) { return "Fotoğraf: " + name; },
@@ -460,17 +458,41 @@
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
 
-  var istanbulClock = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Istanbul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23"
-  });
+  var browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  var visitZone = browserZone;
+  var dateChosen = false;
+  var hourChosen = false;
 
-  function istanbulTime() {
-    return Object.fromEntries(istanbulClock.formatToParts(new Date()).map(function (part) {
+  function validZone(zone) {
+    if (!zone) return null;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: zone });
+      return zone;
+    } catch {
+      return null;
+    }
+  }
+
+  // Keep explicit wall-clock choices. Defaults follow the destination, even across midnight.
+  function useVisitZone(zone) {
+    var next = validZone(zone) || browserZone;
+    if (next === visitZone) return;
+    var dayIndex = visitDates().indexOf(state.date);
+    visitZone = next;
+    if (!hourChosen) {
+      state.hour = (localTime().hour + 1) % 24;
+      els.hour.value = String(state.hour);
+    }
+    var dates = visitDates();
+    if (!dateChosen && !hourChosen) state.date = defaultDate();
+    else if (!dates.includes(state.date)) state.date = dates[Math.max(dayIndex, 0)];
+  }
+
+  function localTime() {
+    var clock = new Intl.DateTimeFormat("en-CA", {
+      timeZone: visitZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23"
+    });
+    return Object.fromEntries(clock.formatToParts(new Date()).map(function (part) {
       return [part.type, Number(part.value)];
     }));
   }
@@ -479,9 +501,9 @@
   var SORT_OPTIONS = ["distance", "rating"];
   var TRAVEL_MODES = { walk: "walking", bicycle: "bicycling", drive: "driving" };
 
-  /* The next 7 days (today first) as YYYY-MM-DD in Türkiye time. */
-  function istanbulDates() {
-    var now = istanbulTime();
+  /* The next 7 days (today first) as YYYY-MM-DD in local time. */
+  function visitDates() {
+    var now = localTime();
     var dates = [];
     for (var i = 0; i < 7; i++) {
       dates.push(new Date(Date.UTC(now.year, now.month - 1, now.day + i)).toISOString().slice(0, 10));
@@ -491,8 +513,8 @@
 
   /* Before a date is chosen, an hour that has already passed today means tomorrow. */
   function defaultDate() {
-    var dates = istanbulDates();
-    return state.hour < istanbulTime().hour ? dates[1] : dates[0];
+    var dates = visitDates();
+    return state.hour < localTime().hour ? dates[1] : dates[0];
   }
 
   function formatDay(isoDate, style) {
@@ -507,7 +529,7 @@
   }
 
   function renderDateOptions() {
-    var dates = istanbulDates();
+    var dates = visitDates();
     if (dates.indexOf(state.date) === -1) { state.date = dates[0]; }
     els.date.innerHTML = "";
     dates.forEach(function (isoDate, i) {
@@ -522,7 +544,7 @@
   function updateVisitTime() {
     renderDateOptions();
     state.at = state.date + "T" + pad(state.hour) + ":00";
-    els.visitTime.textContent = msg().visitDay(formatDay(state.date, "long"));
+    els.visitTime.textContent = formatDay(state.date, "long") + " · " + msg().localTime + " (" + visitZone + ")";
   }
 
   function formatDistance(m) {
@@ -695,12 +717,16 @@
       params.set("lang", state.lang);
       params.set("cat", state.category);
       params.set("date", state.date);
+      if (state.origin || state.focused) params.set("tz", visitZone);
       params.set("hour", String(state.hour));
       params.set("radius", String(state.radius));
       params.set("sort", state.sort);
       params.set("mode", state.mode);
       if (state.query) params.set("q", state.query);
       if (state.origin && Number.isFinite(state.origin.latitude) && Number.isFinite(state.origin.longitude)) {
+        if (state.origin.timezone && state.origin.timezone !== visitZone) {
+          params.set("originTz", state.origin.timezone);
+        }
         params.set("lat", state.origin.latitude.toFixed(5));
         params.set("lon", state.origin.longitude.toFixed(5));
         var label = state.origin.area || state.origin.resolvedLabel || state.origin.label;
@@ -720,6 +746,8 @@
 
   function restoreStateFromUrl() {
     var params = new URLSearchParams(window.location.search);
+    var sharedZone = validZone(params.get("tz"));
+    if (sharedZone) useVisitZone(sharedZone);
     var urlLang = params.get("lang");
     if (urlLang === "tr" || urlLang === "en") {
       state.lang = urlLang;
@@ -734,10 +762,12 @@
     if (params.has("hour") && Number.isInteger(urlHour) && urlHour >= 0 && urlHour <= 23) {
       els.hour.value = String(urlHour);
       state.hour = urlHour;
+      hourChosen = true;
     }
     var urlDate = params.get("date");
-    if (istanbulDates().indexOf(urlDate) !== -1) {
+    if (visitDates().indexOf(urlDate) !== -1) {
       state.date = urlDate;
+      dateChosen = true;
     }
     var urlRadius = Number(params.get("radius"));
     if (RADIUS_OPTIONS.indexOf(urlRadius) !== -1) {
@@ -773,6 +803,7 @@
         latitude: lat,
         longitude: lon,
         source: area ? "area" : "shared",
+        timezone: validZone(params.get("originTz")) || sharedZone,
         label: area || (lat.toFixed(4) + ", " + lon.toFixed(4)),
         area: area || undefined,
         resolvedLabel: area || undefined
@@ -1107,7 +1138,7 @@
   /* ---------- setup ---------- */
 
   function setupHours() {
-    state.hour = (istanbulTime().hour + 1) % 24;
+    state.hour = (localTime().hour + 1) % 24;
     for (var h = 0; h <= 23; h++) {
       var opt = document.createElement("option");
       opt.value = h;
@@ -1138,8 +1169,11 @@
     reverseRequest?.abort();
     var req = new AbortController();
     reverseRequest = req;
-    Data.reverseArea(origin, state.lang, req.signal).then(function (label) {
-      if (req.signal.aborted || !label || state.origin !== origin) return;
+    origin.lookup = Data.reverseArea(origin, state.lang, req.signal).then(function (info) {
+      if (req.signal.aborted || !info || state.origin !== origin) return;
+      origin.timezone = validZone(info.timezone);
+      var label = info.label;
+      if (!label) return;
       origin.resolvedLabel = label;
       origin.label = label;
       setStatus(msg().searchingAround(label), "ok");
@@ -1237,7 +1271,7 @@
     if (state.origin?.area !== text && (state.origin || state.results.length)) setOrigin(null);
     setStatus(msg().lookingUp(text));
     try {
-      var area = await Data.findArea(text, request.signal);
+      var area = await Data.findArea(text, state.lang, request.signal);
       if (!finishLocationRequest(request)) { return; }
       if (!area) {
         setStatus(msg().areaNotFound(text), "warn");
@@ -1486,6 +1520,9 @@
     state.focused = false;
     state.hiddenByVisited = 0;
     renderSuggestions();
+    if (!focusId && !resolvedPlace && state.origin?.timezone) {
+      useVisitZone(state.origin.timezone);
+    }
     updateVisitTime();
     updateResultsTitle();
     syncUrlFromState();
@@ -1504,8 +1541,26 @@
 
     try {
       if (!focusId && !resolvedPlace) {
+        if (state.origin.lookup) {
+          await state.origin.lookup;
+          if (request.signal.aborted) return;
+          delete state.origin.lookup;
+          useVisitZone(state.origin.timezone);
+          updateVisitTime();
+        }
         var list = await Data.searchPlaces(state, request.signal);
         if (request.signal.aborted) return;
+        // Fallback for old shared URLs or a failed reverse geocode.
+        if (!state.origin.timezone && list[0]?.timezone) {
+          state.origin.timezone = list[0].timezone;
+          var searchedAt = state.at;
+          useVisitZone(state.origin.timezone);
+          updateVisitTime();
+          if (searchedAt !== state.at) {
+            list = await Data.searchPlaces(state, request.signal);
+            if (request.signal.aborted) return;
+          }
+        }
         state.results = list.filter(function (p) { return !isVisited(p.place_id); });
         state.hiddenByVisited = list.length - state.results.length;
         var stillThere = state.results.some(function (p) { return p.place_id === previousId; });
@@ -1516,7 +1571,16 @@
         resolvedPlace = await Data.getSelectedPlace(focusId, state, request.signal);
         if (request.signal.aborted) return;
       }
-      if (resolvedPlace) showFocusedPlace(resolvedPlace);
+      if (resolvedPlace) {
+        var requestedAt = state.at;
+        useVisitZone(resolvedPlace.timezone || state.origin?.timezone);
+        updateVisitTime();
+        if (requestedAt !== state.at) {
+          resolvedPlace = await Data.getSelectedPlace(resolvedPlace.place_id, state, request.signal);
+          if (request.signal.aborted) return;
+        }
+        showFocusedPlace(resolvedPlace);
+      }
       syncUrlFromState();
       renderList();
       await renderDetail({ fromChat, focusDirections });
@@ -1647,9 +1711,7 @@
     var rows = "";
     var level = details.price_level;
     if (Number.isInteger(level) && level >= 0 && level <= 4) {
-      var price = level === 0
-        ? esc(m.priceFree)
-        : '<span aria-label="' + esc(m.priceAria(level)) + '">' + "₺".repeat(level) + "</span>";
+      var price = esc(m.priceLevels[level]);
       rows += "<li><span>" + esc(m.priceLabel) + "</span><span>" + price + "</span></li>";
     }
     var tel = phoneHref(details.phone);
@@ -1889,6 +1951,8 @@
     if (e.target.name === "category") {
       els.query.value = "";
     }
+    if (e.target.id === "hour-select") hourChosen = true;
+    if (e.target.id === "date-select") dateChosen = true;
     var searchFields = ["date-select", "hour-select", "radius-select", "sort-select"];
     if (e.target.name === "category" || searchFields.indexOf(e.target.id) !== -1) {
       submitSearch(e.target.id === "date-select" || e.target.id === "hour-select");
